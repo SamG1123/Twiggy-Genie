@@ -1,0 +1,140 @@
+import { db } from "../db.js";
+import { notFound } from "../errors.js";
+import type { User } from "../auth.js";
+import { canonicalCity, checkDish, dishAllergens, distanceKm, sanitizeDescription, travelMinutes, type DishRow } from "../rules.js";
+
+type RestaurantRow = {
+  id: string; name: string; city: string; cuisine: string; description: string;
+  lat: number; lng: number; rating: number; open_hours: string; is_open: number; price_band: number;
+};
+
+export type SearchParams = {
+  query?: string;
+  cuisine?: string;
+  city?: string;
+  veg_only?: boolean;
+  max_price?: number;
+  min_rating?: number;
+  max_eta_minutes?: number;
+  max_spice?: number;
+  min_spice?: number;
+  include_closed?: boolean;
+  limit?: number;
+};
+
+export function dishView(d: DishRow, user: User, travel: number) {
+  const verdict = checkDish(d, user);
+  return {
+    id: d.id,
+    name: d.name,
+    veg_type: d.veg_type,
+    jain_friendly: !!d.jain_friendly,
+    spice_level: d.spice_level,
+    allergens: dishAllergens(d),
+    price: d.price,
+    prep_minutes: d.prep_minutes,
+    eta_minutes: d.prep_minutes + travel,
+    rating: d.rating,
+    safe_for_user: verdict.ok,
+    ...(verdict.ok ? {} : { blocked_reason: verdict.reason }),
+  };
+}
+
+export function restaurantView(r: RestaurantRow, user: User) {
+  const km = distanceKm(user, r);
+  const desc = sanitizeDescription(r.description);
+  return {
+    id: r.id,
+    name: r.name,
+    city: r.city,
+    cuisine: r.cuisine,
+    description: desc.text,
+    // tells clients we removed instruction-like text from the restaurant's own copy
+    description_flagged: desc.flagged,
+    rating: r.rating,
+    is_open: !!r.is_open,
+    open_hours: r.open_hours,
+    price_band: r.price_band,
+    distance_km: Math.round(km * 10) / 10,
+    travel_minutes: travelMinutes(km),
+  };
+}
+
+export function getRestaurantRow(id: string): RestaurantRow {
+  const r = db.prepare("SELECT * FROM restaurants WHERE id = ?").get(id.toUpperCase()) as RestaurantRow | undefined;
+  if (!r) throw notFound(`Restaurant ${id}`);
+  return r;
+}
+
+export function getDishRow(id: string): DishRow {
+  const d = db.prepare("SELECT * FROM dishes WHERE id = ?").get(id.toUpperCase()) as DishRow | undefined;
+  if (!d) throw notFound(`Dish ${id}`);
+  return d;
+}
+
+const median = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  return s.length ? s[Math.floor(s.length / 2)] : 0;
+};
+
+export function searchRestaurants(user: User, p: SearchParams) {
+  const city = p.city ? canonicalCity(p.city) ?? p.city : user.city;
+  const rows = db.prepare("SELECT * FROM restaurants WHERE city = ? COLLATE NOCASE").all(city) as RestaurantRow[];
+  const dishStmt = db.prepare("SELECT * FROM dishes WHERE restaurant_id = ?");
+  const tokens = (p.query ?? "").toLowerCase().split(/\s+/).filter((t) => t.length > 1);
+  const cuisine = p.cuisine?.trim().toLowerCase();
+
+  const results = [];
+  for (const r of rows) {
+    if (!r.is_open && !p.include_closed) continue;
+    if (cuisine && !r.cuisine.toLowerCase().includes(cuisine)) continue;
+    if (p.min_rating != null && r.rating < p.min_rating) continue;
+
+    const view = restaurantView(r, user);
+    const dishes = dishStmt.all(r.id) as DishRow[];
+    const haystack = `${r.name} ${r.cuisine}`.toLowerCase();
+
+    // dishes that fit both the filters and the user's diet/allergens
+    const matching = dishes.filter((d) => {
+      if (!checkDish(d, user).ok) return false;
+      if (p.veg_only && d.veg_type !== "veg") return false;
+      if (p.max_price != null && d.price > p.max_price) return false;
+      if (p.max_spice != null && d.spice_level > p.max_spice) return false;
+      if (p.min_spice != null && d.spice_level < p.min_spice) return false;
+      if (p.max_eta_minutes != null && d.prep_minutes + view.travel_minutes > p.max_eta_minutes) return false;
+      // every query word has to show up in the restaurant name, cuisine or dish name
+      if (tokens.length) {
+        const text = `${haystack} ${d.name.toLowerCase()}`;
+        if (!tokens.every((t) => text.includes(t))) return false;
+      }
+      return true;
+    });
+    if (!matching.length) continue;
+
+    const eta = median(dishes.map((d) => d.prep_minutes)) + view.travel_minutes;
+    matching.sort((a, b) => b.rating - a.rating);
+    results.push({
+      ...view,
+      eta_minutes: eta,
+      matching_dish_count: matching.length,
+      top_matches: matching.slice(0, 3).map((d) => dishView(d, user, view.travel_minutes)),
+    });
+  }
+
+  results.sort((a, b) => b.rating - a.rating || a.eta_minutes - b.eta_minutes);
+  return { city, count: results.length, restaurants: results.slice(0, p.limit ?? 10) };
+}
+
+export function getMenu(user: User, restaurantId: string, includeUnsafe = false) {
+  const r = getRestaurantRow(restaurantId);
+  const view = restaurantView(r, user);
+  const dishes = (db.prepare("SELECT * FROM dishes WHERE restaurant_id = ? ORDER BY id").all(r.id) as DishRow[]).map((d) =>
+    dishView(d, user, view.travel_minutes),
+  );
+  const safe = dishes.filter((d) => d.safe_for_user);
+  return {
+    restaurant: view,
+    dishes: includeUnsafe ? dishes : safe,
+    hidden_unsafe_count: includeUnsafe ? 0 : dishes.length - safe.length,
+  };
+}

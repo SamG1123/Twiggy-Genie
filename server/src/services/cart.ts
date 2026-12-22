@@ -1,0 +1,115 @@
+import crypto from "node:crypto";
+import { db, tx } from "../db.js";
+import { AppError } from "../errors.js";
+import type { User } from "../auth.js";
+import { checkDish, distanceKm, travelMinutes, DELIVERY_FEE, type DishRow } from "../rules.js";
+import { getDishRow, getRestaurantRow } from "./catalog.js";
+
+const MAX_QTY = 50;
+
+type CartRow = DishRow & { quantity: number };
+
+function cartRows(userId: number): CartRow[] {
+  return db
+    .prepare(`SELECT d.*, c.quantity FROM cart_items c JOIN dishes d ON d.id = c.dish_id
+      WHERE c.user_id = ? ORDER BY c.added_at, d.id`)
+    .all(userId) as CartRow[];
+}
+
+export function cartHash(userId: number) {
+  const sig = cartRows(userId).map((r) => `${r.id}x${r.quantity}`).join(",");
+  return crypto.createHash("sha256").update(sig).digest("hex");
+}
+
+export function getCart(user: User) {
+  const rows = cartRows(user.id);
+  if (!rows.length) {
+    return { restaurant: null, items: [], item_count: 0, subtotal: 0, delivery_fee: 0, total: 0, eta_minutes: null, issues: [] as string[] };
+  }
+
+  const r = getRestaurantRow(rows[0].restaurant_id);
+  const travel = travelMinutes(distanceKm(user, r));
+  const issues: string[] = [];
+  if (!r.is_open) issues.push(`${r.name} is closed right now`);
+
+  const items = rows.map((d) => {
+    const v = checkDish(d, user);
+    if (!v.ok) issues.push(`${d.name}: ${v.reason}`);
+    return { dish_id: d.id, name: d.name, price: d.price, quantity: d.quantity, line_total: d.price * d.quantity, spice_level: d.spice_level, veg_type: d.veg_type };
+  });
+  const subtotal = items.reduce((s, i) => s + i.line_total, 0);
+  const prep = Math.max(...rows.map((d) => d.prep_minutes));
+
+  return {
+    restaurant: { id: r.id, name: r.name, is_open: !!r.is_open },
+    items,
+    item_count: items.reduce((s, i) => s + i.quantity, 0),
+    subtotal,
+    delivery_fee: DELIVERY_FEE,
+    total: subtotal + DELIVERY_FEE,
+    eta_minutes: prep + travel,
+    issues,
+  };
+}
+
+function assertCanAdd(user: User, d: DishRow) {
+  const v = checkDish(d, user);
+  if (!v.ok) {
+    throw new AppError("dish_not_allowed", `Can't add ${d.name}: ${v.reason}`, 422, { dish_id: d.id });
+  }
+  const r = getRestaurantRow(d.restaurant_id);
+  if (!r.is_open) throw new AppError("restaurant_closed", `${r.name} is closed and can't take orders`, 422);
+  if (r.city.toLowerCase() !== user.city.toLowerCase()) {
+    throw new AppError("out_of_area", `${r.name} is in ${r.city}, you're in ${user.city}`, 422);
+  }
+}
+
+export function addToCart(user: User, dishId: string, quantity = 1, replaceCart = false) {
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QTY) {
+    throw new AppError("bad_quantity", `Quantity must be between 1 and ${MAX_QTY}`);
+  }
+  const d = getDishRow(dishId);
+  assertCanAdd(user, d);
+
+  tx(() => {
+    const other = db
+      .prepare(`SELECT d.restaurant_id FROM cart_items c JOIN dishes d ON d.id = c.dish_id WHERE c.user_id = ? AND d.restaurant_id != ? LIMIT 1`)
+      .get(user.id, d.restaurant_id) as { restaurant_id: string } | undefined;
+    if (other) {
+      if (!replaceCart) {
+        throw new AppError("cart_conflict", `Your cart has items from ${other.restaurant_id}. Pass replace_cart=true to start a new cart.`, 409);
+      }
+      db.prepare("DELETE FROM cart_items WHERE user_id = ?").run(user.id);
+    }
+    const existing = db.prepare("SELECT quantity FROM cart_items WHERE user_id = ? AND dish_id = ?").get(user.id, d.id) as
+      | { quantity: number }
+      | undefined;
+    const qty = (existing?.quantity ?? 0) + quantity;
+    if (qty > MAX_QTY) throw new AppError("bad_quantity", `Max ${MAX_QTY} of one dish`);
+    db.prepare(`INSERT INTO cart_items (user_id, dish_id, quantity) VALUES (?, ?, ?)
+      ON CONFLICT(user_id, dish_id) DO UPDATE SET quantity = excluded.quantity`).run(user.id, d.id, qty);
+  });
+  return getCart(user);
+}
+
+export function setQuantity(user: User, dishId: string, quantity: number) {
+  if (!Number.isInteger(quantity) || quantity < 0 || quantity > MAX_QTY) {
+    throw new AppError("bad_quantity", `Quantity must be between 0 and ${MAX_QTY}`);
+  }
+  const d = getDishRow(dishId);
+  const inCart = db.prepare("SELECT 1 FROM cart_items WHERE user_id = ? AND dish_id = ?").get(user.id, d.id);
+  if (!inCart) throw new AppError("not_in_cart", `${d.name} isn't in your cart`, 404);
+
+  if (quantity === 0) {
+    db.prepare("DELETE FROM cart_items WHERE user_id = ? AND dish_id = ?").run(user.id, d.id);
+  } else {
+    assertCanAdd(user, d);
+    db.prepare("UPDATE cart_items SET quantity = ? WHERE user_id = ? AND dish_id = ?").run(quantity, user.id, d.id);
+  }
+  return getCart(user);
+}
+
+export function clearCart(user: User) {
+  db.prepare("DELETE FROM cart_items WHERE user_id = ?").run(user.id);
+  return getCart(user);
+}

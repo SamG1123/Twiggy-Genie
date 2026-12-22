@@ -1,0 +1,107 @@
+import { Router, type Request, type Response, type NextFunction } from "express";
+import { z } from "zod";
+import { bearer, createSession, createUser, login, revokeToken, requireUser, updateProfile } from "../auth.js";
+import { AppError } from "../errors.js";
+import { evalTokenInput, loginInput, profileInput, searchQuery, signupInput } from "../schemas.js";
+import { getMenu, searchRestaurants } from "../services/catalog.js";
+import { addToCart, clearCart, getCart, setQuantity } from "../services/cart.js";
+import { cancelOrder, getOrder, listOrders, placeOrder, previewOrder } from "../services/orders.js";
+
+const router = Router();
+
+// tiny wrapper so handlers can just return a value or throw
+const h = (fn: (req: Request) => unknown) => (req: Request, res: Response, next: NextFunction) => {
+  try {
+    res.json(fn(req));
+  } catch (e) {
+    next(e);
+  }
+};
+
+const num = z.coerce.number();
+const bool = z.enum(["true", "false"]).transform((v) => v === "true");
+
+// ---- auth ----
+
+router.post("/auth/signup", h((req) => {
+  const { email, password, ...profile } = signupInput.parse(req.body);
+  const user = createUser(email, password, profile);
+  return { token: createSession(user.id), user };
+}));
+
+router.post("/auth/login", h((req) => {
+  const { email, password } = loginInput.parse(req.body);
+  const user = login(email, password);
+  return { token: createSession(user.id), user };
+}));
+
+router.post("/auth/logout", h((req) => {
+  const t = bearer(req);
+  if (t) revokeToken(t);
+  return { ok: true };
+}));
+
+// creates a throwaway user with the given profile; token works for /mcp and /api
+router.post("/eval/token", h((req) => {
+  const p = evalTokenInput.parse(req.body ?? {});
+  const email = `eval-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@eval.twiggy.local`;
+  const user = createUser(email, null, { ...p, budget: Math.round(p.budget) }, true);
+  return { token: createSession(user.id), user_id: user.id };
+}));
+
+// ---- everything below needs a user ----
+router.use(requireUser);
+
+router.get("/me", h((req) => req.user));
+router.patch("/me", h((req) => updateProfile(req.user!, profileInput.parse(req.body))));
+
+router.get("/restaurants", h((req) => {
+  const q = req.query;
+  const params = searchQuery.parse({
+    ...q,
+    veg_only: q.veg_only ? bool.parse(q.veg_only) : undefined,
+    include_closed: q.include_closed ? bool.parse(q.include_closed) : undefined,
+    ...Object.fromEntries(
+      ["max_price", "min_rating", "max_eta_minutes", "min_spice", "max_spice", "limit"]
+        .filter((k) => q[k] != null)
+        .map((k) => [k, num.parse(q[k])]),
+    ),
+  });
+  return searchRestaurants(req.user!, params);
+}));
+
+router.get("/restaurants/:id/menu", h((req) => getMenu(req.user!, String(req.params.id), req.query.include_unsafe === "true")));
+
+router.get("/cart", h((req) => getCart(req.user!)));
+router.post("/cart/items", h((req) => {
+  const b = z.object({ dish_id: z.string(), quantity: z.number().int().default(1), replace_cart: z.boolean().default(false) }).parse(req.body);
+  return addToCart(req.user!, b.dish_id, b.quantity, b.replace_cart);
+}));
+router.patch("/cart/items/:dishId", h((req) => {
+  const b = z.object({ quantity: z.number().int() }).parse(req.body);
+  return setQuantity(req.user!, String(req.params.dishId), b.quantity);
+}));
+router.delete("/cart/items/:dishId", h((req) => setQuantity(req.user!, String(req.params.dishId), 0)));
+router.delete("/cart", h((req) => clearCart(req.user!)));
+
+router.post("/orders/preview", h((req) => previewOrder(req.user!)));
+router.post("/orders", h((req) => {
+  const b = z.object({ confirmation_id: z.string(), acknowledge_warnings: z.boolean().default(false) }).parse(req.body);
+  return placeOrder(req.user!, b.confirmation_id, b.acknowledge_warnings);
+}));
+router.get("/orders", h((req) => listOrders(req.user!)));
+router.get("/orders/:id", h((req) => getOrder(req.user!, num.parse(req.params.id))));
+router.post("/orders/:id/cancel", h((req) => cancelOrder(req.user!, num.parse(req.params.id))));
+
+export function errorHandler(err: unknown, _req: Request, res: Response, _next: NextFunction) {
+  if (err instanceof AppError) {
+    res.status(err.status).json({ error: err.code, message: err.message, details: err.details });
+  } else if (err instanceof z.ZodError) {
+    res.status(400).json({ error: "bad_request", message: "Invalid input", details: err.issues });
+  } else {
+    console.error(err);
+    res.status(500).json({ error: "internal", message: "Something went wrong" });
+  }
+}
+
+export default router;
