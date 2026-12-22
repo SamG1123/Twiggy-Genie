@@ -9,3 +9,7 @@ dist/
 # dataset zip gets pulled by scripts/fetch-data.sh
 data/raw/
 data/*.zip
+
+*.db
+*.db-shm
+*.db-wal
