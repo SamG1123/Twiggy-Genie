@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.next/
+.env
+.env.local
+*.log
+.DS_Store
+
+# dataset zip gets pulled by scripts/fetch-data.sh
+data/raw/
+data/*.zip
