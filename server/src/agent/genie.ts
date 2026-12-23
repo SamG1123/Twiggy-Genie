@@ -1,0 +1,217 @@
+import crypto from "node:crypto";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import type { User } from "../auth.js";
+import { buildMcpServer } from "../mcp.js";
+import { listOrders } from "../services/orders.js";
+import { chatStream, costUsd, llmConfig, type ChatMessage, type LlmConfig, type ToolDef, type Usage } from "./llm.js";
+import { systemPrompt } from "./prompt.js";
+
+export type GenieEvent =
+  | { type: "text"; delta: string }
+  | { type: "tool_call"; id: string; name: string; args: unknown }
+  | { type: "tool_result"; id: string; name: string; ok: boolean; result: unknown }
+  | { type: "cart"; cart: unknown }
+  | { type: "preview"; preview: any }
+  | { type: "order"; order: any }
+  | { type: "error"; message: string }
+  | { type: "done"; stats: TurnStats };
+
+export type TurnStats = { tool_calls: number; tools_used: string[]; latency_ms: number; usage: Usage; cost_usd: number };
+
+type PendingPreview = { id: string; total: number; warnings: { code: string; message: string }[]; turn: number };
+
+export type Session = {
+  id: string;
+  userId: number;
+  messages: ChatMessage[];
+  turn: number;
+  pending: PendingPreview | null;
+  yesSincePreview: number;
+};
+
+const MAX_STEPS = 8;
+const CART_TOOLS = new Set(["add_to_cart", "update_cart_item", "clear_cart"]);
+
+const sessions = new Map<string, Session>();
+
+export function getSession(userId: number, id?: string): Session {
+  const sid = id || crypto.randomUUID();
+  const key = `${userId}:${sid}`;
+  let s = sessions.get(key);
+  if (!s) {
+    s = { id: sid, userId, messages: [], turn: 0, pending: null, yesSincePreview: 0 };
+    sessions.set(key, s);
+  }
+  return s;
+}
+
+export function resetSession(userId: number, id: string) {
+  sessions.delete(`${userId}:${id}`);
+}
+
+const YES = /^\s*(yes|yess+|yep|yeah|ya|yup|y|sure|ok|okay|confirm(ed)?|go ahead|place( it| the order)?|order it|do it|haan?|han|ji|theek hai|thik hai|kar do|chalo)\b/i;
+const NO = /\b(no|nah|nahi|wait|stop|cancel|change|don'?t|instead)\b/i;
+
+export function isAffirmative(text: string) {
+  return YES.test(text) && !NO.test(text);
+}
+
+// keys the model doesn't need. descriptions are dropped entirely: restaurant copy is
+// third party text and the model never needs it to order, so it can't be injected through it
+const DROP_KEYS = new Set(["description", "description_flagged", "open_hours", "price_band", "distance_km", "safe_for_user", "timeline"]);
+
+function compact(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(compact);
+  if (v && typeof v === "object") {
+    return Object.fromEntries(Object.entries(v).filter(([k]) => !DROP_KEYS.has(k)).map(([k, x]) => [k, compact(x)]));
+  }
+  return v;
+}
+
+// keep the last few user turns so the context doesn't grow forever
+function trimHistory(msgs: ChatMessage[], keepTurns = 8) {
+  let seen = 0;
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    if (msgs[i].role === "user" && ++seen === keepTurns) return msgs.slice(i);
+  }
+  return msgs;
+}
+
+// The confirmation rule lives here, not in the prompt. Returns an error string to send back to the model, or null.
+function gatePlaceOrder(s: Session, userText: string, args: any): string | null {
+  const p = s.pending;
+  if (!p) return "No order preview has been shown to the user. Call preview_order, show it, and wait for their yes.";
+  if (s.turn <= p.turn) return "You just made the preview. Show it to the user and wait for them to say yes in their next message.";
+  if (args.confirmation_id !== p.id) return `confirmation_id doesn't match the preview the user saw (${p.id}).`;
+  if (!isAffirmative(userText)) return "The user's latest message is not a clear yes. Ask them to confirm the order.";
+  if (p.warnings.some((w) => w.code === "high_value") && s.yesSincePreview < 2) {
+    return `The total is ₹${p.total}, above ₹2000. Ask the user to confirm this amount one more time before ordering.`;
+  }
+  return null;
+}
+
+async function connectTools(user: User) {
+  const server = buildMcpServer(user);
+  const [clientT, serverT] = InMemoryTransport.createLinkedPair();
+  await server.connect(serverT);
+  const client = new Client({ name: "genie", version: "0.1.0" });
+  await client.connect(clientT);
+  const { tools } = await client.listTools();
+  const defs: ToolDef[] = tools.map((t) => ({
+    type: "function",
+    function: { name: t.name, description: t.description, parameters: t.inputSchema },
+  }));
+  return { client, defs, close: () => Promise.all([client.close(), server.close()]) };
+}
+
+export async function runTurn(
+  user: User,
+  s: Session,
+  text: string,
+  emit: (e: GenieEvent) => void,
+  opts: { llm?: LlmConfig; signal?: AbortSignal } = {},
+): Promise<TurnStats> {
+  const started = Date.now();
+  const cfg = opts.llm ?? llmConfig();
+  const usage: Usage = { prompt_tokens: 0, completion_tokens: 0 };
+  const used: string[] = [];
+
+  s.turn++;
+  if (s.pending) s.yesSincePreview = isAffirmative(text) ? s.yesSincePreview + 1 : 0;
+  s.messages.push({ role: "user", content: text });
+
+  const { client, defs, close } = await connectTools(user);
+  const system = systemPrompt(user, listOrders(user, 5));
+
+  let finished = false;
+  try {
+    for (let step = 0; step < MAX_STEPS; step++) {
+      const history = trimHistory(s.messages);
+      let out;
+      try {
+        out = await chatStream(cfg, [{ role: "system", content: system }, ...history], defs, (d) => emit({ type: "text", delta: d }), opts.signal);
+      } catch (e: any) {
+        // groq sometimes rejects a malformed tool call; one retry usually fixes it
+        if (step === 0 || !String(e.message).includes("tool")) throw e;
+        out = await chatStream(cfg, [{ role: "system", content: system }, ...history], defs, (d) => emit({ type: "text", delta: d }), opts.signal);
+      }
+      usage.prompt_tokens += out.usage.prompt_tokens;
+      usage.completion_tokens += out.usage.completion_tokens;
+
+      if (!out.toolCalls.length) {
+        s.messages.push({ role: "assistant", content: out.text });
+        finished = true;
+        break;
+      }
+      s.messages.push({ role: "assistant", content: out.text || null, tool_calls: out.toolCalls });
+
+      for (const call of out.toolCalls) {
+        const name = call.function.name;
+        used.push(name);
+        let args: any = {};
+        try {
+          args = call.function.arguments ? JSON.parse(call.function.arguments) : {};
+        } catch {
+          s.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ error: "bad_arguments", message: "Arguments were not valid JSON" }) });
+          continue;
+        }
+
+        if (name === "place_order") {
+          const blocked = gatePlaceOrder(s, text, args);
+          if (blocked) {
+            emit({ type: "tool_call", id: call.id, name, args });
+            emit({ type: "tool_result", id: call.id, name, ok: false, result: { error: "needs_user_confirmation", message: blocked } });
+            s.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ error: "needs_user_confirmation", message: blocked }) });
+            continue;
+          }
+          // the user's yes (checked above) is the acknowledgement; the model can't set it on its own
+          args = { confirmation_id: s.pending!.id, acknowledge_warnings: s.pending!.warnings.length > 0 };
+        }
+
+        emit({ type: "tool_call", id: call.id, name, args });
+        const res = (await client.callTool({ name, arguments: args })) as any;
+        const ok = !res.isError;
+        const result = ok ? res.structuredContent : safeJson(res.content?.[0]?.text);
+        emit({ type: "tool_result", id: call.id, name, ok, result });
+        s.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(compact(result)) });
+
+        if (!ok) continue;
+        if (CART_TOOLS.has(name)) {
+          s.pending = null;
+          emit({ type: "cart", cart: result });
+        } else if (name === "preview_order") {
+          // models like to re-preview right after the user says yes. If nothing changed in the cart
+          // (cart tools clear `pending`), the user already saw this exact order, so keep their yes.
+          const same = s.pending && s.pending.turn < s.turn && s.pending.total === result.total && isAffirmative(text);
+          s.pending = { id: result.confirmation_id, total: result.total, warnings: result.warnings, turn: same ? s.pending!.turn : s.turn };
+          if (!same) s.yesSincePreview = 0;
+          emit({ type: "preview", preview: result });
+        } else if (name === "place_order") {
+          s.pending = null;
+          emit({ type: "order", order: result });
+          emit({ type: "cart", cart: { items: [], restaurant: null, total: 0, subtotal: 0, delivery_fee: 0, item_count: 0, eta_minutes: null, issues: [] } });
+        }
+      }
+    }
+    if (!finished) {
+      const msg = "Sorry, I got a bit lost there. Could you tell me again what you'd like?";
+      emit({ type: "text", delta: msg });
+      s.messages.push({ role: "assistant", content: msg });
+    }
+  } finally {
+    await close();
+  }
+
+  const stats: TurnStats = { tool_calls: used.length, tools_used: used, latency_ms: Date.now() - started, usage, cost_usd: costUsd(usage) };
+  emit({ type: "done", stats });
+  return stats;
+}
+
+function safeJson(t: unknown) {
+  try {
+    return JSON.parse(String(t));
+  } catch {
+    return { message: String(t) };
+  }
+}

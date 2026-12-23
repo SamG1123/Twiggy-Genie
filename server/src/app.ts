@@ -1,6 +1,7 @@
 import express from "express";
 import cors from "cors";
 import api, { errorHandler } from "./routes/api.js";
+import chat from "./routes/chat.js";
 import { requireUser } from "./auth.js";
 import { handleMcp } from "./mcp.js";
 
@@ -13,6 +14,7 @@ export function createApp() {
     res.json({ ok: true });
   });
 
+  app.use("/api", chat);
   app.use("/api", api);
 
   app.post("/mcp", requireUser, handleMcp);

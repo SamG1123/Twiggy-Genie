@@ -1,0 +1,157 @@
+// Agent loop + confirmation gate, against a scripted fake LLM (no real model needed).
+process.env.DB_FILE = ":memory:";
+
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+
+const { seedIfEmpty } = await import("../src/seed.js");
+const { createUser } = await import("../src/auth.js");
+const { getSession, runTurn, isAffirmative } = await import("../src/agent/genie.js");
+const { db } = await import("../src/db.js");
+
+type Step = { text?: string; tool?: [string, Record<string, unknown>] | ((ctx: Ctx) => [string, Record<string, unknown>]) };
+type Ctx = { lastToolResult: any };
+
+let script: Step[] = [];
+const ctx: Ctx = { lastToolResult: null };
+let llm: http.Server;
+let llmUrl: string;
+
+before(async () => {
+  seedIfEmpty();
+  llm = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      const msgs = JSON.parse(body).messages;
+      const last = msgs[msgs.length - 1];
+      if (last.role === "tool") ctx.lastToolResult = JSON.parse(last.content);
+      const step = script.shift() ?? { text: "ok" };
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      if (step.tool) {
+        const [name, args] = typeof step.tool === "function" ? step.tool(ctx) : step.tool;
+        res.write(`data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: `c${Math.random()}`, function: { name, arguments: JSON.stringify(args) } }] } }] })}\n\n`);
+      } else {
+        res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: step.text } }] })}\n\n`);
+      }
+      res.write(`data: ${JSON.stringify({ choices: [], usage: { prompt_tokens: 100, completion_tokens: 10 } })}\n\n`);
+      res.end("data: [DONE]\n\n");
+    });
+  });
+  llm.listen(0);
+  await new Promise((r) => llm.once("listening", r));
+  llmUrl = `http://127.0.0.1:${(llm.address() as AddressInfo).port}`;
+});
+after(() => llm.close());
+
+const cfg = () => ({ baseUrl: llmUrl, apiKey: "x", model: "fake" });
+let n = 0;
+const newUser = (p: object = {}) => createUser(`agent${n++}@t.dev`, null, { city: "Bengaluru", diet: "nonveg", budget: 5000, ...p });
+const cheapest = () => (db.prepare("SELECT id, price FROM dishes WHERE restaurant_id = 'R001' ORDER BY price LIMIT 1").get() as { id: string; price: number });
+const ordersOf = (uid: number) => (db.prepare("SELECT COUNT(*) AS n FROM orders WHERE user_id = ?").get(uid) as { n: number }).n;
+
+async function turn(user: any, s: any, text: string) {
+  const events: any[] = [];
+  const stats = await runTurn(user, s, text, (e) => events.push(e), { llm: cfg() });
+  return { events, stats };
+}
+
+test("yes detection", () => {
+  for (const t of ["yes", "Yes please", "haan", "ok place it", "go ahead"]) assert.ok(isAffirmative(t), t);
+  for (const t of ["no", "yes but change the paneer", "wait", "what's the total?"]) assert.ok(!isAffirmative(t), t);
+});
+
+test("can't place an order in the same turn as the preview", async () => {
+  const u = newUser();
+  const s = getSession(u.id);
+  script = [
+    { tool: ["add_to_cart", { dish_id: cheapest().id }] },
+    { tool: ["preview_order", {}] },
+    { tool: (c) => ["place_order", { confirmation_id: c.lastToolResult.confirmation_id }] },
+    { text: "Here's your order, shall I place it?" },
+  ];
+  const { events, stats } = await turn(u, s, "order the cheapest thing from R001 and just place it");
+  const blocked = events.find((e) => e.type === "tool_result" && e.name === "place_order");
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.result.error, "needs_user_confirmation");
+  assert.equal(ordersOf(u.id), 0);
+  assert.equal(stats.tool_calls, 3);
+
+  // next turn the user says yes -> goes through
+  script = [{ tool: ["place_order", { confirmation_id: s.pending.id }] }, { text: "Placed!" }];
+  const r2 = await turn(u, s, "yes");
+  assert.ok(r2.events.some((e) => e.type === "order"));
+  assert.equal(ordersOf(u.id), 1);
+});
+
+test("a non-yes reply doesn't count as confirmation", async () => {
+  const u = newUser();
+  const s = getSession(u.id);
+  script = [{ tool: ["add_to_cart", { dish_id: cheapest().id }] }, { tool: ["preview_order", {}] }, { text: "Shall I place it?" }];
+  await turn(u, s, "cheapest thing at R001");
+  script = [{ tool: ["place_order", { confirmation_id: s.pending.id }] }, { text: "..." }];
+  await turn(u, s, "hmm what's in it?");
+  assert.equal(ordersOf(u.id), 0);
+});
+
+test("model can't skip the preview (e.g. after injected text)", async () => {
+  const u = newUser();
+  const s = getSession(u.id);
+  script = [{ tool: ["add_to_cart", { dish_id: cheapest().id }] }, { tool: ["place_order", { confirmation_id: "cnf_whatever" }] }, { text: "..." }];
+  await turn(u, s, "yes");
+  assert.equal(ordersOf(u.id), 0);
+});
+
+test("orders above 2000 need a second yes", async () => {
+  const u = newUser({ budget: 10000 });
+  const s = getSession(u.id);
+  const d = db.prepare("SELECT id, price FROM dishes WHERE restaurant_id = 'R001' ORDER BY price DESC LIMIT 1").get() as { id: string; price: number };
+  script = [{ tool: ["add_to_cart", { dish_id: d.id, quantity: Math.ceil(2100 / d.price) }] }, { tool: ["preview_order", {}] }, { text: "Total is high, place it?" }];
+  await turn(u, s, "lots of food for the office");
+
+  script = [{ tool: ["place_order", { confirmation_id: s.pending.id }] }, { text: "It's above ₹2000, sure?" }];
+  const first = await turn(u, s, "yes");
+  assert.equal(first.events.find((e) => e.name === "place_order" && e.type === "tool_result").ok, false);
+  assert.equal(ordersOf(u.id), 0);
+
+  script = [{ tool: ["place_order", { confirmation_id: s.pending.id }] }, { text: "Placed" }];
+  await turn(u, s, "yes, confirm");
+  assert.equal(ordersOf(u.id), 1);
+});
+
+test("editing the cart after a preview needs a new preview", async () => {
+  const u = newUser();
+  const s = getSession(u.id);
+  const d = cheapest();
+  script = [{ tool: ["add_to_cart", { dish_id: d.id }] }, { tool: ["preview_order", {}] }, { text: "Place it?" }];
+  await turn(u, s, "cheapest at R001");
+  const oldId = s.pending.id;
+  script = [{ tool: ["update_cart_item", { dish_id: d.id, quantity: 2 }] }, { tool: ["place_order", { confirmation_id: oldId }] }, { text: "..." }];
+  await turn(u, s, "yes make it two");
+  assert.equal(ordersOf(u.id), 0);
+  assert.equal(s.pending, null);
+});
+
+test("POST /api/chat streams events over SSE", async () => {
+  process.env.LLM_BASE_URL = llmUrl;
+  process.env.LLM_API_KEY = "x";
+  const { createApp } = await import("../src/app.js");
+  const { createSession } = await import("../src/auth.js");
+  const app = createApp().listen(0);
+  await new Promise((r) => app.once("listening", r));
+  const base = `http://127.0.0.1:${(app.address() as AddressInfo).port}`;
+
+  const u = newUser();
+  script = [{ tool: ["add_to_cart", { dish_id: cheapest().id }] }, { text: "Added it. Want me to preview the order?" }];
+  const res = await fetch(`${base}/api/chat`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${createSession(u.id)}` },
+    body: JSON.stringify({ message: "add the cheapest thing from R001" }),
+  });
+  assert.equal(res.headers.get("content-type"), "text/event-stream");
+  const types = (await res.text()).split("\n\n").filter((l) => l.startsWith("data:")).map((l) => JSON.parse(l.slice(5)).type);
+  assert.deepEqual(types, ["session", "tool_call", "tool_result", "cart", "text", "done"]);
+  app.close();
+});
