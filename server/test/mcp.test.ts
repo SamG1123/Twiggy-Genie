@@ -175,7 +175,7 @@ test("users can't see each other's orders or confirmations", async () => {
 
   // a can still cancel straight away
   const cancelled = await a.call("cancel_order", { order_id: order.data.order_id });
-  assert.ok(["CANCELLED"].includes(cancelled.data.status) || cancelled.error?.error === "cannot_cancel");
+  assert.ok(cancelled.data?.status === "CANCELLED" || cancelled.error?.error === "cannot_cancel");
   await a.client.close();
   await b.client.close();
 });

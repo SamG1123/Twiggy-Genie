@@ -3,7 +3,7 @@
 Order food from any MCP client (Claude Desktop, Cursor, Inspector...) or from Genie, our own chat UI.
 
 - `server/` - commerce API (restaurants, menus, carts, orders + status simulator) and the MCP server at `/mcp`
-- `web/` - Genie, the chat app (Next.js) - not built yet
+- `web/` - Genie, the chat app (Next.js)
 - `data/` - the seed dataset (120 restaurants, 3000 dishes, 40 intents)
 
 ## running locally
@@ -11,10 +11,13 @@ Order food from any MCP client (Claude Desktop, Cursor, Inspector...) or from Ge
 Needs Node 22.5+ (uses the built-in `node:sqlite`, so no db to set up).
 
 ```
-cp .env.example .env
+cp .env.example server/.env      # put your LLM_API_KEY in here
 npm install
-npm run dev:server
+npm run dev:server               # :4000
+npm run dev:web                  # :3000
 ```
+
+There's a "try a demo account" button on the login page if you don't want to sign up.
 
 The db file is created and seeded from `data/` on first start. Delete `twiggy.db` to reset.
 
@@ -73,6 +76,26 @@ These live in `server/src/rules.ts` and run on every write, so they hold whateve
 - closed restaurants and restaurants in another city can't be added
 - restaurant descriptions get instruction-like sentences stripped before they're returned (`description_flagged: true`). The 8 injected ones in the dataset are covered by a test
 
+## genie (the agent)
+
+Lives in `server/src/agent/`. Each chat turn:
+
+1. connects an MCP client to the same MCP server the outside world uses (in-memory transport, bound to the logged in user)
+2. runs a tool-calling loop against any OpenAI-compatible model (Groq by default, max 8 steps)
+3. streams text + tool calls + cart updates to the browser over SSE (`POST /api/chat`)
+
+The confirmation step is in code (`gatePlaceOrder` in `genie.ts`), not just the prompt. `place_order` is blocked unless:
+- a preview was shown in an earlier turn,
+- the user's latest message is a clear yes ("yes", "haan", "go ahead"... and nothing like "wait"/"change"),
+- the confirmation id matches the preview they saw,
+- for totals over ₹2000, they said yes twice.
+
+Any cart change after the preview throws it away. The model never sets `acknowledge_warnings` itself; the gate does it when the user agreed.
+
+Restaurant descriptions aren't even sent to the model (it doesn't need them to order), so injected text has nowhere to go.
+
+Other bits: recent orders go in the system prompt ("your usual from X?"), live order status is pushed to the chat (`GET /api/orders/live`, SSE), and the composer has a mic button + read-aloud toggle (Web Speech API, Chrome/Edge).
+
 ## REST API
 
 ```
@@ -83,6 +106,7 @@ GET  /api/restaurants?query=&cuisine=&veg_only=&max_price=&min_rating=&max_eta_m
 GET  /api/restaurants/:id/menu
 GET  /api/cart   POST /api/cart/items   PATCH|DELETE /api/cart/items/:dishId   DELETE /api/cart
 POST /api/orders/preview   POST /api/orders {confirmation_id}   GET /api/orders   GET /api/orders/:id   POST /api/orders/:id/cancel
+POST /api/chat {chat_id?, message}   (SSE)      GET /api/orders/live   (SSE)
 ```
 
 ## todo
@@ -92,7 +116,8 @@ POST /api/orders/preview   POST /api/orders {confirmation_id}   GET /api/orders 
 - [x] search w/ filters + ETA
 - [x] cart / orders / lifecycle simulator
 - [x] mcp tools
-- [ ] genie agent + cart panel
+- [x] genie agent + cart panel
+- [x] streaming + tool trace, live order tracking, voice
 - [ ] evals
 - [ ] deploy
 - [ ] ARCHITECTURE.md
