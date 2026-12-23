@@ -1,11 +1,14 @@
+import "./globals.css";
+
 export const metadata = {
-  title: "Genie - Twiggy",
+  title: "Genie · Twiggy",
+  description: "Order food by chatting",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <body style={{ fontFamily: "system-ui, sans-serif", margin: 0 }}>{children}</body>
+      <body>{children}</body>
     </html>
   );
 }

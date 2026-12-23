@@ -1,0 +1,242 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { api, rupees, streamSSE, type Cart, type Order, type Profile } from "@/lib/api";
+import CartPanel from "./CartPanel";
+import ToolTrace, { type ToolStep } from "./ToolTrace";
+import { PreviewCard, OrderCard } from "./Cards";
+import ProfileBox from "./ProfileBox";
+import { useVoice } from "./useVoice";
+
+type Msg = {
+  id: string;
+  role: "user" | "assistant" | "status";
+  text: string;
+  tools: ToolStep[];
+  preview?: any;
+  orderId?: number;
+  error?: string;
+  streaming?: boolean;
+};
+
+type Props = { token: string; me: Profile; onProfile: (p: Profile) => void; onLogout: () => void };
+
+const uid = () => Math.random().toString(36).slice(2);
+
+function suggestions() {
+  const h = new Date().getHours();
+  if (h < 11) return ["Something light for breakfast", "Masala dosa under ₹200", "Filter coffee and idli"];
+  if (h < 16) return ["A filling lunch under ₹300", "Biryani that arrives in 40 min", "Healthy bowl, not spicy"];
+  if (h < 19) return ["Evening snacks under ₹150", "Something spicy, quick", "A dessert under ₹150"];
+  return ["Order something spicy under ₹300 that arrives in 30 minutes", "Dinner for two under ₹700", "Paneer something, mild"];
+}
+
+export default function Chat({ token, me, onProfile, onLogout }: Props) {
+  const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [input, setInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [chatId, setChatId] = useState<string | undefined>();
+  const [cart, setCart] = useState<Cart | null>(null);
+  const [orders, setOrders] = useState<Record<number, Order>>({});
+  const bottom = useRef<HTMLDivElement>(null);
+  const voice = useVoice((t) => send(t));
+
+  useEffect(() => {
+    api<Cart>("/api/cart", token).then(setCart).catch(() => {});
+  }, [token]);
+
+  // live order status pushed from the server
+  useEffect(() => {
+    const ctrl = new AbortController();
+    const connect = () =>
+      streamSSE("/api/orders/live", token, { method: "GET" }, (e) => {
+        if (e.type !== "order_status") return;
+        const o: Order = e.order;
+        setOrders((prev) => ({ ...prev, [o.order_id]: o }));
+        setMsgs((m) => [...m, { id: uid(), role: "status", text: `Order #${o.order_id} from ${o.restaurant.name}: ${pretty(o.status)}`, tools: [] }]);
+      }, ctrl.signal).catch(() => {
+        if (!ctrl.signal.aborted) setTimeout(connect, 3000);
+      });
+    connect();
+    return () => ctrl.abort();
+  }, [token]);
+
+  useEffect(() => {
+    bottom.current?.scrollIntoView({ behavior: "smooth" });
+  }, [msgs]);
+
+  const patchLast = (fn: (m: Msg) => Msg) =>
+    setMsgs((all) => {
+      const copy = [...all];
+      for (let i = copy.length - 1; i >= 0; i--) {
+        if (copy[i].role === "assistant") {
+          copy[i] = fn(copy[i]);
+          break;
+        }
+      }
+      return copy;
+    });
+
+  async function send(text: string) {
+    text = text.trim();
+    if (!text || busy) return;
+    setInput("");
+    setBusy(true);
+    setMsgs((m) => [...m, { id: uid(), role: "user", text, tools: [] }, { id: uid(), role: "assistant", text: "", tools: [], streaming: true }]);
+    let finalText = "";
+
+    try {
+      await streamSSE("/api/chat", token, { method: "POST", body: JSON.stringify({ chat_id: chatId, message: text }) }, (e) => {
+        switch (e.type) {
+          case "session":
+            setChatId(e.chat_id);
+            break;
+          case "text":
+            finalText += e.delta;
+            patchLast((m) => ({ ...m, text: m.text + e.delta }));
+            break;
+          case "tool_call":
+            patchLast((m) => ({ ...m, tools: [...m.tools, { id: e.id, name: e.name, args: e.args, state: "running" }] }));
+            break;
+          case "tool_result":
+            patchLast((m) => ({ ...m, tools: m.tools.map((t) => (t.id === e.id ? { ...t, state: e.ok ? "ok" : "error", result: e.result } : t)) }));
+            break;
+          case "cart":
+            setCart(e.cart);
+            break;
+          case "preview":
+            patchLast((m) => ({ ...m, preview: e.preview }));
+            break;
+          case "order":
+            setOrders((prev) => ({ ...prev, [e.order.order_id]: e.order }));
+            patchLast((m) => ({ ...m, orderId: e.order.order_id, preview: undefined }));
+            break;
+          case "error":
+            patchLast((m) => ({ ...m, error: e.message }));
+            break;
+        }
+      });
+    } catch (e: any) {
+      patchLast((m) => ({ ...m, error: e.message || "Connection lost" }));
+    } finally {
+      patchLast((m) => ({ ...m, streaming: false }));
+      setBusy(false);
+      if (finalText) voice.speak(finalText);
+    }
+  }
+
+  async function cancelOrder(id: number) {
+    try {
+      const o = await api<Order>(`/api/orders/${id}/cancel`, token, { method: "POST" });
+      setOrders((prev) => ({ ...prev, [id]: o }));
+    } catch (e: any) {
+      alert(e.message);
+    }
+  }
+
+  function newChat() {
+    if (chatId) api(`/api/chat/${chatId}`, token, { method: "DELETE" }).catch(() => {});
+    setChatId(undefined);
+    setMsgs([]);
+  }
+
+  // the preview card is only actionable on the latest assistant message
+  const lastAssistant = [...msgs].reverse().find((m) => m.role === "assistant");
+
+  return (
+    <div className="app">
+      <header>
+        <div className="brand">
+          <span className="logo">twiggy</span> <span className="muted">genie</span>
+        </div>
+        <div className="header-actions">
+          <button className="ghost" onClick={newChat}>New chat</button>
+          <button className="ghost" onClick={onLogout}>Log out</button>
+        </div>
+      </header>
+
+      <main>
+        <section className="chat">
+          <div className="messages">
+            {msgs.length === 0 && (
+              <div className="empty">
+                <h2>Hi{me.name ? ` ${me.name.split(" ")[0]}` : ""}, what are you in the mood for?</h2>
+                <p className="muted">
+                  I'll stick to your {me.diet} diet{me.allergens.length ? ` and avoid ${me.allergens.join(", ").replace(/_/g, " ")}` : ""}, and I'll always show you the cart before ordering.
+                </p>
+                <div className="suggestions">
+                  {suggestions().map((s) => (
+                    <button key={s} className="chip" onClick={() => send(s)}>{s}</button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {msgs.map((m) =>
+              m.role === "status" ? (
+                <div key={m.id} className="status-line">{m.text}</div>
+              ) : (
+                <div key={m.id} className={`msg ${m.role}`}>
+                  {m.tools.length > 0 && <ToolTrace steps={m.tools} />}
+                  {m.text && <div className="bubble">{renderText(m.text)}</div>}
+                  {m.streaming && !m.text && <div className="bubble typing"><span /><span /><span /></div>}
+                  {m.preview && (
+                    <PreviewCard
+                      preview={m.preview}
+                      active={m.id === lastAssistant?.id && !busy}
+                      onYes={() => send("Yes, place it")}
+                      onNo={() => send("Not yet, I want to change something")}
+                    />
+                  )}
+                  {m.orderId && orders[m.orderId] && <OrderCard order={orders[m.orderId]} onCancel={() => cancelOrder(m.orderId!)} />}
+                  {m.error && <div className="error">{m.error}</div>}
+                </div>
+              ),
+            )}
+            <div ref={bottom} />
+          </div>
+
+          <form
+            className="composer"
+            onSubmit={(e) => {
+              e.preventDefault();
+              send(input);
+            }}
+          >
+            {voice.supported && (
+              <button type="button" className={`icon ${voice.listening ? "rec" : ""}`} onClick={voice.toggleListen} title="Speak">
+                mic
+              </button>
+            )}
+            <input value={input} onChange={(e) => setInput(e.target.value)} placeholder={voice.listening ? "Listening..." : "e.g. spicy veg biryani under ₹300"} disabled={busy} />
+            <button className="primary" disabled={busy || !input.trim()}>Send</button>
+            {voice.canSpeak && (
+              <label className="speak-toggle" title="Read replies aloud">
+                <input type="checkbox" checked={voice.speakOn} onChange={(e) => voice.setSpeakOn(e.target.checked)} /> voice
+              </label>
+            )}
+          </form>
+        </section>
+
+        <aside>
+          <CartPanel token={token} cart={cart} onCart={setCart} />
+          <ProfileBox token={token} me={me} onProfile={onProfile} />
+        </aside>
+      </main>
+    </div>
+  );
+}
+
+export const pretty = (s: string) => s.replace(/_/g, " ").toLowerCase();
+
+// tiny markdown: **bold**, line breaks and "- " bullets
+function renderText(text: string) {
+  return text.split("\n").map((line, i) => {
+    const bullet = /^\s*[-*•]\s+/.test(line);
+    const parts = line.replace(/^\s*[-*•]\s+/, "").split(/(\*\*[^*]+\*\*)/g);
+    const content = parts.map((p, j) => (p.startsWith("**") && p.endsWith("**") ? <strong key={j}>{p.slice(2, -2)}</strong> : <span key={j}>{p}</span>));
+    return bullet ? <div key={i} className="li">• {content}</div> : <div key={i}>{content.length ? content : "\u00a0"}</div>;
+  });
+}
+
+export { rupees };
