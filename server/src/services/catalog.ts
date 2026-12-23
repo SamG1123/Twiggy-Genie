@@ -72,6 +72,10 @@ export function getDishRow(id: string): DishRow {
   return d;
 }
 
+const words = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+// "biryanis" -> "biryani", but leave short words alone
+const singular = (w: string) => (w.length > 4 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w);
+
 const median = (xs: number[]) => {
   const s = [...xs].sort((a, b) => a - b);
   return s.length ? s[Math.floor(s.length / 2)] : 0;
@@ -81,7 +85,7 @@ export function searchRestaurants(user: User, p: SearchParams) {
   const city = p.city ? canonicalCity(p.city) ?? p.city : user.city;
   const rows = db.prepare("SELECT * FROM restaurants WHERE city = ? COLLATE NOCASE").all(city) as RestaurantRow[];
   const dishStmt = db.prepare("SELECT * FROM dishes WHERE restaurant_id = ?");
-  const tokens = (p.query ?? "").toLowerCase().split(/\s+/).filter((t) => t.length > 1);
+  const tokens = words(p.query ?? "").filter((t) => t.length > 1 || /\d/.test(t)).map(singular);
   const cuisine = p.cuisine?.trim().toLowerCase();
 
   const results = [];
@@ -92,7 +96,7 @@ export function searchRestaurants(user: User, p: SearchParams) {
 
     const view = restaurantView(r, user);
     const dishes = dishStmt.all(r.id) as DishRow[];
-    const haystack = `${r.name} ${r.cuisine}`.toLowerCase();
+    const haystack = words(`${r.name} ${r.cuisine}`);
 
     // dishes that fit both the filters and the user's diet/allergens
     const matching = dishes.filter((d) => {
@@ -104,8 +108,8 @@ export function searchRestaurants(user: User, p: SearchParams) {
       if (p.max_eta_minutes != null && d.prep_minutes + view.travel_minutes > p.max_eta_minutes) return false;
       // every query word has to show up in the restaurant name, cuisine or dish name
       if (tokens.length) {
-        const text = `${haystack} ${d.name.toLowerCase()}`;
-        if (!tokens.every((t) => text.includes(t))) return false;
+        const text = [...haystack, ...words(d.name)];
+        if (!tokens.every((t) => text.some((w) => w.startsWith(t)))) return false;
       }
       return true;
     });
