@@ -1,0 +1,9 @@
+node_modules
+**/node_modules
+web/.next
+**/*.db*
+data/raw
+data/*.zip
+.env
+**/.env
+.git
