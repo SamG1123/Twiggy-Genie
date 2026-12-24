@@ -21,7 +21,9 @@ There's a "try a demo account" button on the login page if you don't want to sig
 
 The db file is created and seeded from `data/` on first start. Delete `twiggy.db` to reset.
 
-Tests: `npm test -w server`
+Tests: `npm test` (MCP end to end with the real SDK client, guardrails, the confirm gate with a fake LLM). Typecheck: `npm run typecheck -w server`.
+
+More detail on the design in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## test token
 
@@ -109,6 +111,23 @@ POST /api/orders/preview   POST /api/orders {confirmation_id}   GET /api/orders 
 POST /api/chat {chat_id?, message}   (SSE)      GET /api/orders/live   (SSE)
 ```
 
+## evals
+
+```
+LLM_API_KEY=... npm run eval -w server            # first 25 intents
+npm run eval -w server -- --all                   # all 40
+npm run eval -w server -- --ids 1,5,6
+```
+
+Each intent gets a fresh user with that profile, and the request goes through the real agent + MCP tools. A simulated user says yes to previews and "you pick" to questions. Grading is done from the db (what was actually in the cart and what was ordered), not from what the model says. It reports task success, constraint violations, avg tool calls, latency and cost, and writes `server/evals/results/latest.md` + `.json`.
+
+Results: not run with a real model yet (needs an API key). Once run they go in [server/evals/results/latest.md](server/evals/results/latest.md).
+
+## deploy
+
+- **api + mcp**: Docker, `render.yaml` included (Render → New → Blueprint → this repo, then set `LLM_API_KEY`). Any Docker host works, it just needs `PORT`.
+- **web**: Vercel, root directory `web`, env `NEXT_PUBLIC_API_URL=https://<your api host>`.
+
 ## todo
 
 - [x] schema + seed from dataset
@@ -118,6 +137,6 @@ POST /api/chat {chat_id?, message}   (SSE)      GET /api/orders/live   (SSE)
 - [x] mcp tools
 - [x] genie agent + cart panel
 - [x] streaming + tool trace, live order tracking, voice
-- [ ] evals
+- [x] evals script
+- [x] ARCHITECTURE.md
 - [ ] deploy
-- [ ] ARCHITECTURE.md
