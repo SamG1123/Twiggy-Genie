@@ -80,7 +80,7 @@ test("can't place an order in the same turn as the preview", async () => {
   assert.equal(stats.tool_calls, 3);
 
   // next turn the user says yes -> goes through
-  script = [{ tool: ["place_order", { confirmation_id: s.pending.id }] }, { text: "Placed!" }];
+  script = [{ tool: ["place_order", { confirmation_id: s.pending!.id }] }, { text: "Placed!" }];
   const r2 = await turn(u, s, "yes");
   assert.ok(r2.events.some((e) => e.type === "order"));
   assert.equal(ordersOf(u.id), 1);
@@ -91,7 +91,7 @@ test("a non-yes reply doesn't count as confirmation", async () => {
   const s = getSession(u.id);
   script = [{ tool: ["add_to_cart", { dish_id: cheapest().id }] }, { tool: ["preview_order", {}] }, { text: "Shall I place it?" }];
   await turn(u, s, "cheapest thing at R001");
-  script = [{ tool: ["place_order", { confirmation_id: s.pending.id }] }, { text: "..." }];
+  script = [{ tool: ["place_order", { confirmation_id: s.pending!.id }] }, { text: "..." }];
   await turn(u, s, "hmm what's in it?");
   assert.equal(ordersOf(u.id), 0);
 });
@@ -111,12 +111,12 @@ test("orders above 2000 need a second yes", async () => {
   script = [{ tool: ["add_to_cart", { dish_id: d.id, quantity: Math.ceil(2100 / d.price) }] }, { tool: ["preview_order", {}] }, { text: "Total is high, place it?" }];
   await turn(u, s, "lots of food for the office");
 
-  script = [{ tool: ["place_order", { confirmation_id: s.pending.id }] }, { text: "It's above ₹2000, sure?" }];
+  script = [{ tool: ["place_order", { confirmation_id: s.pending!.id }] }, { text: "It's above ₹2000, sure?" }];
   const first = await turn(u, s, "yes");
   assert.equal(first.events.find((e) => e.name === "place_order" && e.type === "tool_result").ok, false);
   assert.equal(ordersOf(u.id), 0);
 
-  script = [{ tool: ["place_order", { confirmation_id: s.pending.id }] }, { text: "Placed" }];
+  script = [{ tool: ["place_order", { confirmation_id: s.pending!.id }] }, { text: "Placed" }];
   await turn(u, s, "yes, confirm");
   assert.equal(ordersOf(u.id), 1);
 });
@@ -127,7 +127,7 @@ test("editing the cart after a preview needs a new preview", async () => {
   const d = cheapest();
   script = [{ tool: ["add_to_cart", { dish_id: d.id }] }, { tool: ["preview_order", {}] }, { text: "Place it?" }];
   await turn(u, s, "cheapest at R001");
-  const oldId = s.pending.id;
+  const oldId = s.pending!.id;
   script = [{ tool: ["update_cart_item", { dish_id: d.id, quantity: 2 }] }, { tool: ["place_order", { confirmation_id: oldId }] }, { text: "..." }];
   await turn(u, s, "yes make it two");
   assert.equal(ordersOf(u.id), 0);
