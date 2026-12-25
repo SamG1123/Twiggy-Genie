@@ -2,6 +2,12 @@
 
 Order food from any MCP client (Claude Desktop, Cursor, Inspector...) or from Genie, our own chat UI.
 
+**Live:**
+- Genie (web): https://twiggy-genie-sigma-seven.vercel.app
+- API: https://twiggy-api-i5lz.onrender.com (free Render instance, so the first request after it's been idle can take ~30s to wake up)
+- MCP endpoint: `https://twiggy-api-i5lz.onrender.com/mcp`
+- test token: `curl -X POST https://twiggy-api-i5lz.onrender.com/api/eval/token -H "content-type: application/json" -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'`
+
 - `server/` - commerce API (restaurants, menus, carts, orders + status simulator) and the MCP server at `/mcp`
 - `web/` - Genie, the chat app (Next.js)
 - `data/` - the seed dataset (120 restaurants, 3000 dishes, 40 intents)
@@ -139,4 +145,4 @@ Results: not run with a real model yet (needs an API key). Once run they go in [
 - [x] streaming + tool trace, live order tracking, voice
 - [x] evals script
 - [x] ARCHITECTURE.md
-- [ ] deploy
+- [x] deploy (render + vercel)
