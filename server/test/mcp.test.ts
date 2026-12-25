@@ -92,6 +92,16 @@ test("diet and allergen guardrails", async () => {
   await client.close();
 });
 
+test("search explains when everything was hidden for the profile", async () => {
+  // every veg chinese dish in pune has soy in the dataset
+  const { call, client } = await connect(await token({ diet: "veg", allergens: ["soy"], city: "Pune" }));
+  const r = await call("search_restaurants", { cuisine: "Chinese" });
+  assert.equal(r.data.count, 0);
+  assert.ok(r.data.hidden_for_profile.count > 0);
+  assert.ok(r.data.hidden_for_profile.reasons.some((x: string) => x.includes("soy")));
+  await client.close();
+});
+
 test("closed restaurants can't take orders", async () => {
   const closed = one<{ id: string; city: string }>("SELECT id, city FROM restaurants WHERE is_open = 0");
   const dish = one<{ id: string }>("SELECT id FROM dishes WHERE restaurant_id = ?", closed.id);

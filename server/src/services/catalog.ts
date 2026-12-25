@@ -89,6 +89,10 @@ export function searchRestaurants(user: User, p: SearchParams) {
   const cuisine = p.cuisine?.trim().toLowerCase();
 
   const results = [];
+  // dishes that matched the search but were filtered out for this user's diet/allergens.
+  // lets the agent say "all of them have soy" instead of "nothing found"
+  const hiddenReasons = new Map<string, number>();
+  let hidden = 0;
   for (const r of rows) {
     if (!r.is_open && !p.include_closed) continue;
     if (cuisine && !r.cuisine.toLowerCase().includes(cuisine)) continue;
@@ -100,7 +104,6 @@ export function searchRestaurants(user: User, p: SearchParams) {
 
     // dishes that fit both the filters and the user's diet/allergens
     const matching = dishes.filter((d) => {
-      if (!checkDish(d, user).ok) return false;
       if (p.veg_only && d.veg_type !== "veg") return false;
       if (p.max_price != null && d.price > p.max_price) return false;
       if (p.max_spice != null && d.spice_level > p.max_spice) return false;
@@ -110,6 +113,12 @@ export function searchRestaurants(user: User, p: SearchParams) {
       if (tokens.length) {
         const text = [...haystack, ...words(d.name)];
         if (!tokens.every((t) => text.some((w) => w.startsWith(t)))) return false;
+      }
+      const v = checkDish(d, user);
+      if (!v.ok) {
+        hidden++;
+        hiddenReasons.set(v.reason, (hiddenReasons.get(v.reason) ?? 0) + 1);
+        return false;
       }
       return true;
     });
@@ -126,7 +135,13 @@ export function searchRestaurants(user: User, p: SearchParams) {
   }
 
   results.sort((a, b) => b.rating - a.rating || a.eta_minutes - b.eta_minutes);
-  return { city, count: results.length, restaurants: results.slice(0, p.limit ?? 10) };
+  const reasons = [...hiddenReasons.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([reason, n]) => `${n} dishes: ${reason}`);
+  return {
+    city,
+    count: results.length,
+    restaurants: results.slice(0, p.limit ?? 10),
+    hidden_for_profile: { count: hidden, reasons },
+  };
 }
 
 export function getMenu(user: User, restaurantId: string, includeUnsafe = false) {

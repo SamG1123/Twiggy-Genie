@@ -29,7 +29,7 @@ export async function chatStream(
   tools: ToolDef[],
   onText: (delta: string) => void,
   signal?: AbortSignal,
-): Promise<{ text: string; toolCalls: ToolCall[]; usage: Usage }> {
+): Promise<{ text: string; toolCalls: ToolCall[]; usage: Usage; waitedMs: number }> {
   if (!cfg.apiKey) throw new Error("LLM_API_KEY is not set");
 
   const body = JSON.stringify({
@@ -46,6 +46,7 @@ export async function chatStream(
 
   // free tiers rate limit hard (groq: tokens per minute), so wait and retry on 429
   let res: Response;
+  let waitedMs = 0;
   for (let attempt = 0; ; attempt++) {
     res = await fetch(`${cfg.baseUrl}/chat/completions`, {
       method: "POST",
@@ -57,6 +58,7 @@ export async function chatStream(
     const msg = await res.text();
     const hinted = Number(res.headers.get("retry-after")) || Number(msg.match(/try again in ([\d.]+)s/)?.[1]);
     const waitMs = Math.min(60_000, (hinted ? hinted * 1000 : 2 ** attempt * 2000) + 250);
+    waitedMs += waitMs;
     await new Promise((r) => setTimeout(r, waitMs));
   }
   if (!res.ok || !res.body) {
@@ -106,7 +108,7 @@ export async function chatStream(
   }
 
   const toolCalls = calls.filter(Boolean).map((c, i) => ({ ...c, id: c.id || `call_${Date.now()}_${i}` }));
-  return { text, toolCalls, usage };
+  return { text, toolCalls, usage, waitedMs };
 }
 
 function reasoningEffort(model: string) {

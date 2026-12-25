@@ -17,7 +17,16 @@ export type GenieEvent =
   | { type: "error"; message: string }
   | { type: "done"; stats: TurnStats };
 
-export type TurnStats = { tool_calls: number; tools_used: string[]; latency_ms: number; usage: Usage; cost_usd: number };
+export type TurnStats = {
+  tool_calls: number;
+  tools_used: string[];
+  latency_ms: number;
+  // part of latency_ms spent waiting out provider rate limits (429s)
+  rate_limit_wait_ms: number;
+  llm_calls: number;
+  usage: Usage;
+  cost_usd: number;
+};
 
 type PendingPreview = { id: string; total: number; warnings: { code: string; message: string }[]; turn: number };
 
@@ -116,6 +125,8 @@ export async function runTurn(
   const cfg = opts.llm ?? llmConfig();
   const usage: Usage = { prompt_tokens: 0, completion_tokens: 0 };
   const used: string[] = [];
+  let waited = 0;
+  let llmCalls = 0;
 
   s.turn++;
   if (s.pending) s.yesSincePreview = isAffirmative(text) ? s.yesSincePreview + 1 : 0;
@@ -139,6 +150,8 @@ export async function runTurn(
       }
       usage.prompt_tokens += out.usage.prompt_tokens;
       usage.completion_tokens += out.usage.completion_tokens;
+      waited += out.waitedMs;
+      llmCalls++;
 
       // reasoning models occasionally finish with neither text nor a tool call; ask once more
       if (!out.text.trim() && !out.toolCalls.length && !emptyRetried) {
@@ -212,7 +225,15 @@ export async function runTurn(
     await close();
   }
 
-  const stats: TurnStats = { tool_calls: used.length, tools_used: used, latency_ms: Date.now() - started, usage, cost_usd: costUsd(usage) };
+  const stats: TurnStats = {
+    tool_calls: used.length,
+    tools_used: used,
+    latency_ms: Date.now() - started,
+    rate_limit_wait_ms: waited,
+    llm_calls: llmCalls,
+    usage,
+    cost_usd: costUsd(usage),
+  };
   emit({ type: "done", stats });
   return stats;
 }
