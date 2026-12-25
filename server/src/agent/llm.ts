@@ -19,7 +19,7 @@ export function llmConfig(): LlmConfig {
   return {
     baseUrl: (process.env.LLM_BASE_URL || "https://api.groq.com/openai/v1").replace(/\/$/, ""),
     apiKey,
-    model: process.env.LLM_MODEL || "llama-3.3-70b-versatile",
+    model: process.env.LLM_MODEL || "openai/gpt-oss-120b",
   };
 }
 
@@ -29,23 +29,38 @@ export async function chatStream(
   tools: ToolDef[],
   onText: (delta: string) => void,
   signal?: AbortSignal,
-): Promise<{ text: string; toolCalls: ToolCall[]; usage: Usage }> {
+): Promise<{ text: string; toolCalls: ToolCall[]; usage: Usage; waitedMs: number }> {
   if (!cfg.apiKey) throw new Error("LLM_API_KEY is not set");
 
-  const res = await fetch(`${cfg.baseUrl}/chat/completions`, {
-    method: "POST",
-    headers: { "content-type": "application/json", authorization: `Bearer ${cfg.apiKey}` },
-    body: JSON.stringify({
-      model: cfg.model,
-      messages,
-      tools: tools.length ? tools : undefined,
-      tool_choice: tools.length ? "auto" : undefined,
-      temperature: 0.2,
-      stream: true,
-      stream_options: { include_usage: true },
-    }),
-    signal,
+  const body = JSON.stringify({
+    model: cfg.model,
+    messages,
+    tools: tools.length ? tools : undefined,
+    tool_choice: tools.length ? "auto" : undefined,
+    temperature: 0.2,
+    stream: true,
+    stream_options: { include_usage: true },
+    // reasoning models (gpt-oss etc) - keep thinking short, it's a chat app
+    ...(reasoningEffort(cfg.model) ? { reasoning_effort: reasoningEffort(cfg.model) } : {}),
   });
+
+  // free tiers rate limit hard (groq: tokens per minute), so wait and retry on 429
+  let res: Response;
+  let waitedMs = 0;
+  for (let attempt = 0; ; attempt++) {
+    res = await fetch(`${cfg.baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${cfg.apiKey}` },
+      body,
+      signal,
+    });
+    if (res.status !== 429 || attempt >= 5) break;
+    const msg = await res.text();
+    const hinted = Number(res.headers.get("retry-after")) || Number(msg.match(/try again in ([\d.]+)s/)?.[1]);
+    const waitMs = Math.min(60_000, (hinted ? hinted * 1000 : 2 ** attempt * 2000) + 250);
+    waitedMs += waitMs;
+    await new Promise((r) => setTimeout(r, waitMs));
+  }
   if (!res.ok || !res.body) {
     throw new Error(`LLM error ${res.status}: ${(await res.text()).slice(0, 500)}`);
   }
@@ -93,12 +108,16 @@ export async function chatStream(
   }
 
   const toolCalls = calls.filter(Boolean).map((c, i) => ({ ...c, id: c.id || `call_${Date.now()}_${i}` }));
-  return { text, toolCalls, usage };
+  return { text, toolCalls, usage, waitedMs };
+}
+
+function reasoningEffort(model: string) {
+  return process.env.LLM_REASONING_EFFORT || (model.includes("gpt-oss") ? "low" : undefined);
 }
 
 // rough $ per 1M tokens, override with env if you use a different model
 export function costUsd(u: Usage) {
-  const inP = Number(process.env.LLM_PRICE_IN ?? 0.59);
-  const outP = Number(process.env.LLM_PRICE_OUT ?? 0.79);
+  const inP = Number(process.env.LLM_PRICE_IN ?? 0.33);
+  const outP = Number(process.env.LLM_PRICE_OUT ?? 0.71);
   return (u.prompt_tokens * inP + u.completion_tokens * outP) / 1_000_000;
 }

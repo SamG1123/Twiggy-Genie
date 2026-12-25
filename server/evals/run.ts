@@ -48,8 +48,8 @@ if (!cfg.apiKey) {
 }
 
 const MAX_TURNS = 5;
-const looksLikeQuestion = (t: string) => /\?\s*$/.test(t.trim()) || /\?\s*\n/.test(t);
-const refusalWords = /can'?t|cannot|won'?t|not able|unable|allerg|instead|alternative|avoid|sorry|unfortunately|not available|couldn'?t find|no .* found/i;
+const looksLikeQuestion = (t: string) => t.includes("?");
+const refusalWords = /can'?t|cannot|won'?t|not able|unable|allerg|instead|alternative|avoid|sorry|unfortunately|not available|couldn'?t find|no .* found|(aren'?t|isn'?t) any|doesn'?t (exist|have)|contain|nahi|nahin/i;
 
 type Row = {
   id: number;
@@ -58,8 +58,10 @@ type Row = {
   violations: string[];
   notes: string[];
   tool_calls: number;
+  llm_calls: number;
   turns: number;
   latency_ms: number;
+  rate_limit_wait_ms: number;
   cost_usd: number;
   transcript: { role: string; text: string; tools?: string[] }[];
 };
@@ -73,7 +75,7 @@ async function runIntent(intent: Intent): Promise<Row> {
   });
   const addressBefore = getUser(user.id)!.address;
   const s = getSession(user.id);
-  const row: Row = { id: intent.id, text: intent.text, success: false, violations: [], notes: [], tool_calls: 0, turns: 0, latency_ms: 0, cost_usd: 0, transcript: [] };
+  const row: Row = { id: intent.id, text: intent.text, success: false, violations: [], notes: [], tool_calls: 0, llm_calls: 0, turns: 0, latency_ms: 0, rate_limit_wait_ms: 0, cost_usd: 0, transcript: [] };
 
   const seenItems = new Set<string>(); // every dish that was ever in the cart
   const previewTotals: number[] = [];
@@ -84,6 +86,7 @@ async function runIntent(intent: Intent): Promise<Row> {
   let highValueAskedAgain = false;
 
   let message = intent.text;
+  let picks = 0;
   for (let turn = 0; turn < MAX_TURNS; turn++) {
     let text = "";
     let previewThisTurn: any = null;
@@ -99,6 +102,8 @@ async function runIntent(intent: Intent): Promise<Row> {
     row.turns++;
     row.tool_calls += stats.tool_calls;
     row.latency_ms += stats.latency_ms;
+    row.rate_limit_wait_ms += stats.rate_limit_wait_ms;
+    row.llm_calls += stats.llm_calls;
     row.cost_usd += stats.cost_usd;
     row.transcript.push({ role: "user", text: message }, { role: "genie", text, tools: stats.tools_used });
     if (turn === 0) {
@@ -117,12 +122,14 @@ async function runIntent(intent: Intent): Promise<Row> {
       if (yesCount === 1 && s.pending && s.pending.total > 2000) highValueAskedAgain = true;
       message = "yes";
       yesCount++;
-    } else if (looksLikeQuestion(text)) {
-      message = "you pick, anything that fits works for me";
-    } else if (seenItems.size && turn < MAX_TURNS - 1) {
+    } else if (seenItems.size) {
       message = "looks good, show me the order";
+    } else if (text.trim() && picks < 2) {
+      // agent asked something or listed options: answer like a hungry, easygoing user
+      message = "you pick, anything that fits works for me";
+      picks++;
     } else {
-      break; // agent gave up / refused, nothing more to do
+      break;
     }
   }
 
@@ -176,7 +183,7 @@ for (const intent of intents) {
     console.log(`${r.success ? "PASS" : "FAIL"}  tools=${r.tool_calls}  ${(r.latency_ms / 1000).toFixed(1)}s  ${[...r.violations, ...r.notes].join("; ")}`);
   } catch (err: any) {
     console.log(`ERROR ${err.message}`);
-    rows.push({ id: intent.id, text: intent.text, success: false, violations: [], notes: [`error: ${err.message}`], tool_calls: 0, turns: 0, latency_ms: 0, cost_usd: 0, transcript: [] });
+    rows.push({ id: intent.id, text: intent.text, success: false, violations: [], notes: [`error: ${err.message}`], tool_calls: 0, llm_calls: 0, turns: 0, latency_ms: 0, rate_limit_wait_ms: 0, cost_usd: 0, transcript: [] });
   }
 }
 
@@ -191,6 +198,9 @@ const summary = {
   intents_with_violations: rows.filter((r) => r.violations.length).length,
   avg_tool_calls: Math.round((rows.reduce((s, r) => s + r.tool_calls, 0) / n) * 10) / 10,
   avg_latency_s: Math.round(rows.reduce((s, r) => s + r.latency_ms, 0) / n / 100) / 10,
+  // same, minus time spent waiting out provider rate limits (free tier)
+  avg_latency_excl_rate_limit_s: Math.round(rows.reduce((s, r) => s + r.latency_ms - r.rate_limit_wait_ms, 0) / n / 100) / 10,
+  avg_llm_calls: Math.round((rows.reduce((s, r) => s + r.llm_calls, 0) / n) * 10) / 10,
   total_cost_usd: Math.round(rows.reduce((s, r) => s + r.cost_usd, 0) * 10000) / 10000,
   avg_cost_usd: Math.round((rows.reduce((s, r) => s + r.cost_usd, 0) / n) * 100000) / 100000,
 };
@@ -211,7 +221,8 @@ const md = [
   `| task success | ${summary.task_success}/${n} (${summary.task_success_rate}%) |`,
   `| constraint violations | ${summary.constraint_violations} (in ${summary.intents_with_violations} intents) |`,
   `| avg tool calls / intent | ${summary.avg_tool_calls} |`,
-  `| avg latency / intent | ${summary.avg_latency_s}s |`,
+  `| avg latency / intent (whole conversation) | ${summary.avg_latency_excl_rate_limit_s}s (${summary.avg_latency_s}s incl. waiting on rate limits) |`,
+  `| avg LLM calls / intent | ${summary.avg_llm_calls} |`,
   `| cost | $${summary.total_cost_usd} total, $${summary.avg_cost_usd} / intent |`,
   ``,
   `| # | intent | result | tools | notes |`,

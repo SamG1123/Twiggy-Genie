@@ -108,6 +108,9 @@ export function buildMcpServer(user: User) {
         city: z.string(),
         count: z.number(),
         restaurants: z.array(restaurant.extend({ eta_minutes: z.number(), matching_dish_count: z.number(), top_matches: z.array(dish) })),
+        hidden_for_profile: z
+          .object({ count: z.number(), reasons: z.array(z.string()) })
+          .describe("Dishes that matched the search but were left out because of the user's diet or allergens"),
       },
       annotations: { readOnlyHint: true },
     },
