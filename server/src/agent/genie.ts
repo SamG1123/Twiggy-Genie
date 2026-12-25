@@ -125,6 +125,7 @@ export async function runTurn(
   const system = systemPrompt(user, listOrders(user, 5));
 
   let finished = false;
+  let emptyRetried = false;
   try {
     for (let step = 0; step < MAX_STEPS; step++) {
       const history = trimHistory(s.messages);
@@ -139,11 +140,19 @@ export async function runTurn(
       usage.prompt_tokens += out.usage.prompt_tokens;
       usage.completion_tokens += out.usage.completion_tokens;
 
-      if (!out.toolCalls.length) {
+      // reasoning models occasionally finish with neither text nor a tool call; ask once more
+      if (!out.text.trim() && !out.toolCalls.length && !emptyRetried) {
+        emptyRetried = true;
+        step--;
+        continue;
+      }
+
+      if (!out.toolCalls.length && out.text.trim()) {
         s.messages.push({ role: "assistant", content: out.text });
         finished = true;
         break;
       }
+      if (!out.toolCalls.length) break;
       s.messages.push({ role: "assistant", content: out.text || null, tool_calls: out.toolCalls });
 
       for (const call of out.toolCalls) {
