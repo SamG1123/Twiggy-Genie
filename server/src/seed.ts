@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { db, tx } from "./db.js";
+import { createUser } from "./auth.js";
 
 const dataDir = process.env.DATA_DIR || path.resolve(import.meta.dirname, "../../data");
 
@@ -35,4 +36,23 @@ export function seedIfEmpty() {
     }
   });
   console.log(`seeded ${restaurants.length} restaurants, ${dishes.length} dishes`);
+}
+
+// fixed demo login so judges don't have to sign up. shared account, so carts can collide,
+// the "try a demo account" button still makes a throwaway one
+export const DEMO_EMAIL = process.env.DEMO_EMAIL || "demo@twiggy.app";
+export const DEMO_PASSWORD = process.env.DEMO_PASSWORD || "twiggy123";
+
+export function seedDemoUser() {
+  const exists = db.prepare("SELECT 1 FROM users WHERE email = ?").get(DEMO_EMAIL.toLowerCase());
+  if (exists) return;
+  createUser(DEMO_EMAIL, DEMO_PASSWORD, {
+    name: "Demo",
+    address: "12th Main, Indiranagar",
+    city: "Bengaluru",
+    diet: "veg",
+    allergens: ["peanut"],
+    budget: 500,
+  });
+  console.log(`demo user ready: ${DEMO_EMAIL}`);
 }

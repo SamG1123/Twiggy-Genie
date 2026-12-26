@@ -17,7 +17,10 @@ npm run dev:server               # :4000
 npm run dev:web                  # :3000
 ```
 
-There's a "try a demo account" button on the login page if you don't want to sign up.
+Don't want to sign up? Two options:
+
+- log in with the demo account: **demo@twiggy.app** / **twiggy123** (veg, peanut allergy, Bengaluru, ₹500 budget). It's created on server start, and you can change it with `DEMO_EMAIL` / `DEMO_PASSWORD`. Everyone shares it, so the cart might have someone else's stuff in it
+- or hit "try a demo account" on the login page, which makes a fresh throwaway user with the same profile
 
 The db file is created and seeded from `data/` on first start. Delete `twiggy.db` to reset.
 
