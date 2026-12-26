@@ -30,13 +30,21 @@ router.post("/chat", requireUser, async (req, res) => {
 
   const abort = new AbortController();
   res.on("close", () => abort.abort());
+  // keep the connection busy while the model thinks, so proxies don't drop a quiet stream
+  const ping = setInterval(() => res.write(": ping\n\n"), 10_000);
   try {
     await runTurn(req.user!, session, body.data.message, (e: GenieEvent) => send(e), { signal: abort.signal });
   } catch (e: any) {
     if (!abort.signal.aborted) {
       console.error("chat error", e);
-      send({ type: "error", message: e?.message?.includes("LLM_API_KEY") ? "The assistant isn't configured (missing LLM_API_KEY)." : "Something went wrong talking to the model. Try again?" });
+      const m = String(e?.message ?? "");
+      send({
+        type: "error",
+        message: m.includes("LLM_API_KEY") ? "The assistant isn't configured (missing LLM_API_KEY)." : m.startsWith("The model took too long") ? m : "Something went wrong talking to the model. Try again?",
+      });
     }
+  } finally {
+    clearInterval(ping);
   }
   res.end();
 });

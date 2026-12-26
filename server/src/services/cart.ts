@@ -78,14 +78,15 @@ export function addToCart(user: User, dishId: string, quantity = 1, replaceCart 
   assertCanAdd(user, d);
 
   tx(() => {
+    if (replaceCart) {
+      // "start a new cart" means a new cart, even if the new dish is from the same restaurant
+      db.prepare("DELETE FROM cart_items WHERE user_id = ?").run(user.id);
+    }
     const other = db
       .prepare(`SELECT d.restaurant_id FROM cart_items c JOIN dishes d ON d.id = c.dish_id WHERE c.user_id = ? AND d.restaurant_id != ? LIMIT 1`)
       .get(user.id, d.restaurant_id) as { restaurant_id: string } | undefined;
     if (other) {
-      if (!replaceCart) {
-        throw new AppError("cart_conflict", `Your cart has items from ${other.restaurant_id}. Pass replace_cart=true to start a new cart.`, 409);
-      }
-      db.prepare("DELETE FROM cart_items WHERE user_id = ?").run(user.id);
+      throw new AppError("cart_conflict", `Your cart has items from ${other.restaurant_id}. Pass replace_cart=true to start a new cart.`, 409);
     }
     const existing = db.prepare("SELECT quantity FROM cart_items WHERE user_id = ? AND dish_id = ?").get(user.id, d.id) as
       | { quantity: number }

@@ -45,6 +45,13 @@ test("a friend can't add something they're allergic to, even if the host could e
   assert.throws(() => addGroupItem(g.code, friend, "D0010"), /peanut/i);
 });
 
+test("replace_cart starts a fresh cart even from the same restaurant", () => {
+  const u = user({ diet: "veg", allergens: [] });
+  addToCart(u, "D0001", 2);
+  const c = addToCart(u, "D0010", 1, true);
+  assert.deepEqual(c.items.map((i) => [i.dish_id, i.quantity]), [["D0010", 1]]);
+});
+
 test("the host's own rules still apply to the host", () => {
   const { host } = setup();
   assert.throws(() => addToCart(host, "D0002"), /veg/i);

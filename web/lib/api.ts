@@ -50,6 +50,7 @@ export type Order = {
   total: number;
   eta_minutes_remaining: number;
   can_cancel: boolean;
+  placed_at?: string;
 };
 
 export class ApiError extends Error {

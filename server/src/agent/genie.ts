@@ -32,7 +32,8 @@ export type TurnStats = {
   cost_usd: number;
 };
 
-type PendingPreview = { id: string; total: number; warnings: { code: string; message: string }[]; turn: number };
+// capTotal: what the user's own price limit is checked against (in a group order, friends' dishes don't count)
+type PendingPreview = { id: string; total: number; capTotal: number; warnings: { code: string; message: string }[]; turn: number };
 
 export type Session = {
   id: string;
@@ -46,6 +47,8 @@ export type Session = {
 };
 
 const MAX_STEPS = 8;
+// one model call shouldn't take longer than this; after that we stop waiting and tell the user where things stand
+const LLM_TIMEOUT_MS = Number(process.env.LLM_TIMEOUT_SECONDS ?? 40) * 1000;
 // how far over a limit the user said in chat a double yes can still take them (25%)
 const OVER_LIMIT_SLACK = 1.25;
 const CART_TOOLS = new Set(["add_to_cart", "update_cart_item", "clear_cart"]);
@@ -83,6 +86,12 @@ const ASKS_TO_ORDER = /\b(place (it|this|that|the order|your order)|shall i (ord
 
 export function asksToOrder(text: string) {
   return ASKS_TO_ORDER.test(text) && !/\b(order is placed|order placed|has been placed)\b/i.test(text);
+}
+
+// the user's own share of a preview: everything if it's just them, only their dishes + delivery in a group order
+function ownTotal(p: { total: number; delivery_fee: number; items: { line_total: number; added_by?: string | null }[] }) {
+  if (!p.items.some((i) => i.added_by)) return p.total;
+  return p.items.filter((i) => !i.added_by).reduce((sum, i) => sum + i.line_total, 0) + p.delivery_fee;
 }
 
 export function statedPriceCap(text: string): number | null {
@@ -123,9 +132,9 @@ function gatePlaceOrder(s: Session, userText: string, args: any): string | null 
   }
   // same idea for a limit they said themselves: "you pick" or a yes to the preview isn't agreeing to go over it.
   // a little over can be confirmed twice; way over needs them to actually say a new limit ("ok up to 650")
-  if (s.priceCap && p.total > s.priceCap) {
-    if (p.total > s.priceCap * OVER_LIMIT_SLACK) {
-      return `The total is ₹${p.total}, far over the ₹${s.priceCap} the user asked for. A yes isn't enough for that: find something within their limit, or ask them to give a new limit in rupees.`;
+  if (s.priceCap && p.capTotal > s.priceCap) {
+    if (p.capTotal > s.priceCap * OVER_LIMIT_SLACK) {
+      return `The total for the user's own food is ₹${p.capTotal}, far over the ₹${s.priceCap} the user asked for. A yes isn't enough for that: find something within their limit, or ask them to give a new limit in rupees.`;
     }
     if (s.yesSincePreview < 2) {
       return `The total is ₹${p.total} but the user asked for under ₹${s.priceCap}. Tell them plainly it's over their limit and ask if they really want to go over it, or offer to look again.`;
@@ -169,12 +178,13 @@ export async function runTurn(
   s.messages.push({ role: "user", content: text });
 
   const { client, defs, close } = await connectTools(user);
-  const system = systemPrompt(user, listOrders(user, 5));
+  const system = systemPrompt(user, listOrders(user, 5), getCart(user));
 
   let finished = false;
   let emptyRetried = false;
   let previewNudged = false;
   let shown = ""; // text the user has seen this turn
+  let placed: { order_id: number; total: number; restaurant: { name: string } } | null = null;
   try {
     for (let step = 0; step < MAX_STEPS; step++) {
       const history = trimHistory(s.messages);
@@ -188,14 +198,32 @@ export async function runTurn(
         shown = shown.slice(0, mark);
         emit({ type: "text_reset", text: shown });
       };
+      const callModel = () =>
+        chatStream(cfg, [{ role: "system", content: system }, ...history], defs, onText,
+          opts.signal ? AbortSignal.any([opts.signal, AbortSignal.timeout(LLM_TIMEOUT_MS)]) : AbortSignal.timeout(LLM_TIMEOUT_MS));
       let out;
       try {
-        out = await chatStream(cfg, [{ role: "system", content: system }, ...history], defs, onText, opts.signal);
+        try {
+          out = await callModel();
+        } catch (e: any) {
+          // groq sometimes rejects a malformed tool call; one retry usually fixes it
+          if (step === 0 || !String(e.message).includes("tool") || opts.signal?.aborted) throw e;
+          dropStepText();
+          out = await callModel();
+        }
       } catch (e: any) {
-        // groq sometimes rejects a malformed tool call; one retry usually fixes it
-        if (step === 0 || !String(e.message).includes("tool")) throw e;
-        dropStepText();
-        out = await chatStream(cfg, [{ role: "system", content: system }, ...history], defs, onText, opts.signal);
+        if (opts.signal?.aborted) throw e;
+        // the order already went through, so whatever the model was about to say, the user needs to know that
+        if (placed) {
+          dropStepText();
+          const msg = `Your order #${placed.order_id} from ${placed.restaurant.name} is placed (₹${placed.total}). I'm having trouble replying right now, but the order is going through: you can track it on the card above.`;
+          emit({ type: "text", delta: (shown ? "\n\n" : "") + msg });
+          s.messages.push({ role: "assistant", content: msg });
+          finished = true;
+          break;
+        }
+        if (e?.name === "TimeoutError") throw new Error("The model took too long to answer. Nothing was ordered, try again?");
+        throw e;
       }
       usage.prompt_tokens += out.usage.prompt_tokens;
       usage.completion_tokens += out.usage.completion_tokens;
@@ -260,9 +288,12 @@ export async function runTurn(
         const res = (await client.callTool({ name, arguments: args })) as any;
         const ok = !res.isError;
         let result: any = ok ? res.structuredContent : safeJson(res.content?.[0]?.text);
-        if (ok && name === "preview_order" && s.priceCap && result.total > s.priceCap) {
-          const w = { code: "over_stated_limit", message: `₹${result.total} is over the ₹${s.priceCap} you asked for, so this needs one more confirmation.` };
-          result = { ...result, warnings: [...(result.warnings ?? []), w] };
+        if (ok && name === "preview_order" && s.priceCap) {
+          const capTotal = ownTotal(result);
+          if (capTotal > s.priceCap) {
+            const w = { code: "over_stated_limit", message: `₹${capTotal} is over the ₹${s.priceCap} you asked for, so this needs one more confirmation.` };
+            result = { ...result, warnings: [...(result.warnings ?? []), w] };
+          }
         }
         emit({ type: "tool_result", id: call.id, name, ok, result });
         s.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(compact(result)) });
@@ -275,10 +306,11 @@ export async function runTurn(
           // models like to re-preview right after the user says yes. If nothing changed in the cart
           // (cart tools clear `pending`), the user already saw this exact order, so keep their yes.
           const same = s.pending && s.pending.turn < s.turn && s.pending.total === result.total && isAffirmative(text);
-          s.pending = { id: result.confirmation_id, total: result.total, warnings: result.warnings, turn: same ? s.pending!.turn : s.turn };
+          s.pending = { id: result.confirmation_id, total: result.total, capTotal: ownTotal(result), warnings: result.warnings, turn: same ? s.pending!.turn : s.turn };
           if (!same) s.yesSincePreview = 0;
           emit({ type: "preview", preview: result });
         } else if (name === "place_order") {
+          placed = result;
           s.pending = null;
           s.priceCap = null;
           emit({ type: "order", order: result });
