@@ -125,4 +125,5 @@ Friends' dishes go into the host's own `cart_items` with `added_by` set, instead
 - Genie chat history is in memory. Carts and orders are in the db, so a restart only loses the conversation
 - `open_hours` isn't used, only `is_open`
 - single restaurant per cart, delivery only inside your city
-- on the free Render plan the sqlite file is reset on redeploy (it reseeds itself)
+- on the free Render plan the disk isn't persistent: the sqlite file is wiped whenever the instance restarts (it sleeps after ~15 min idle) or redeploys. It reseeds the restaurants and the shared demo login on boot, but sign-ups, guest accounts, carts and orders are gone. Fix is a Render disk (paid) or pointing the db at a hosted Postgres/libSQL; the schema is plain SQL so it'd move over
+- one model call is capped at 40s (`LLM_TIMEOUT_SECONDS`). If it times out after an order went through, Genie says the order is placed instead of hanging, and the web app double checks `/api/orders` whenever a reply breaks off

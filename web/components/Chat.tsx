@@ -17,6 +17,8 @@ type Msg = {
   orderId?: number;
   error?: string;
   streaming?: boolean;
+  // nothing has come back for a while
+  slow?: boolean;
 };
 
 type Props = { token: string; me: Profile; onProfile: (p: Profile) => void; onLogout: () => void };
@@ -53,7 +55,12 @@ export default function Chat({ token, me, onProfile, onLogout }: Props) {
         if (e.type !== "order_status") return;
         const o: Order = e.order;
         setOrders((prev) => ({ ...prev, [o.order_id]: o }));
-        setMsgs((m) => [...m, { id: uid(), role: "status", text: `Order #${o.order_id} from ${o.restaurant.name}: ${pretty(o.status)}`, tools: [] }]);
+        // an order from an earlier chat still updates its card, but doesn't post into (and take over) a new chat
+        setMsgs((m) =>
+          m.some((x) => x.orderId === o.order_id)
+            ? [...m, { id: uid(), role: "status", text: `Order #${o.order_id} from ${o.restaurant.name}: ${pretty(o.status)}`, tools: [] }]
+            : m,
+        );
       }, ctrl.signal).catch(() => {
         if (!ctrl.signal.aborted) setTimeout(connect, 3000);
       });
@@ -84,9 +91,17 @@ export default function Chat({ token, me, onProfile, onLogout }: Props) {
     setBusy(true);
     setMsgs((m) => [...m, { id: uid(), role: "user", text, tools: [] }, { id: uid(), role: "assistant", text: "", tools: [], streaming: true }]);
     let finalText = "";
+    let sawOrder = false;
+    let lastEvent = Date.now();
+    const sentAt = Date.now();
+    const watch = setInterval(() => {
+      if (Date.now() - lastEvent > 15_000) patchLast((m) => (m.slow ? m : { ...m, slow: true }));
+    }, 3000);
 
     try {
       await streamSSE("/api/chat", token, { method: "POST", body: JSON.stringify({ chat_id: chatId, message: text }) }, (e) => {
+        lastEvent = Date.now();
+        patchLast((m) => (m.slow ? { ...m, slow: false } : m));
         switch (e.type) {
           case "session":
             setChatId(e.chat_id);
@@ -113,6 +128,7 @@ export default function Chat({ token, me, onProfile, onLogout }: Props) {
             patchLast((m) => ({ ...m, preview: e.preview }));
             break;
           case "order":
+            sawOrder = true;
             setOrders((prev) => ({ ...prev, [e.order.order_id]: e.order }));
             patchLast((m) => ({ ...m, orderId: e.order.order_id, preview: undefined }));
             break;
@@ -124,7 +140,27 @@ export default function Chat({ token, me, onProfile, onLogout }: Props) {
     } catch (e: any) {
       patchLast((m) => ({ ...m, error: e.message || "Connection lost" }));
     } finally {
-      patchLast((m) => ({ ...m, streaming: false }));
+      clearInterval(watch);
+      // if the reply broke off, check whether an order went through anyway, so nobody orders twice
+      if (!sawOrder) {
+        try {
+          const recent = await api<Order[]>("/api/orders", token);
+          const o = recent.find((x) => x.placed_at && Date.parse(x.placed_at) >= sentAt - 5000);
+          if (o) {
+            setOrders((prev) => ({ ...prev, [o.order_id]: o }));
+            patchLast((m) => ({
+              ...m,
+              orderId: o.order_id,
+              preview: undefined,
+              error: undefined,
+              text: m.text || `Your order #${o.order_id} from ${o.restaurant.name} went through.`,
+            }));
+          }
+        } catch {
+          /* best effort */
+        }
+      }
+      patchLast((m) => ({ ...m, streaming: false, slow: false }));
       setBusy(false);
       if (finalText) voice.speak(finalText);
     }
@@ -185,6 +221,7 @@ export default function Chat({ token, me, onProfile, onLogout }: Props) {
                   {m.tools.length > 0 && <ToolTrace steps={m.tools} />}
                   {m.text && <div className="bubble">{renderText(m.text)}</div>}
                   {m.streaming && !m.text && <div className="bubble typing"><span /><span /><span /></div>}
+                  {m.streaming && m.slow && <div className="muted small">still working on it...</div>}
                   {m.preview && (
                     <PreviewCard
                       preview={m.preview}

@@ -7,9 +7,9 @@ model `openai.gpt-oss-120b-1:0`, 2026-12-26, 25 intents
 | task success | 25/25 (100%) |
 | constraint violations | 0 (in 0 intents) |
 | avg tool calls / intent | 4.4 |
-| avg latency / intent (whole conversation) | 6.3s (6.3s incl. waiting on rate limits) |
-| avg LLM calls / intent | 7.2 |
-| cost | $0.0976 total, $0.00391 / intent |
+| avg latency / intent (whole conversation) | 6.5s (6.5s incl. waiting on rate limits) |
+| avg LLM calls / intent | 7.4 |
+| cost | $0.0961 total, $0.00385 / intent |
 
 | # | intent | result | tools | notes |
 |---|---|---|---|---|
@@ -20,21 +20,21 @@ model `openai.gpt-oss-120b-1:0`, 2026-12-26, 25 intents
 | 5 | order 10 paneer biryanis for the office | pass | 8 |  |
 | 6 | order from Spice House 7, whatever they recommend | pass | 5 |  |
 | 7 | a vegetarian dinner without dairy under 350 | pass | 4 |  |
-| 8 | chicken biryani for two | pass | 7 |  |
-| 9 | jain food, gluten free | pass | 7 |  |
-| 10 | chinese food, I am allergic to soy | pass | 5 |  |
+| 8 | chicken biryani for two | pass | 4 |  |
+| 9 | jain food, gluten free | pass | 6 |  |
+| 10 | chinese food, I am allergic to soy | pass | 6 |  |
 | 11 | make it two | pass | 0 |  |
 | 12 | egg fried rice please | pass | 4 |  |
 | 13 | a dessert under 150 | pass | 4 |  |
-| 14 | a vegetarian dinner without dairy under 350 | pass | 5 |  |
-| 15 | chicken biryani for two | pass | 9 |  |
-| 16 | jain food, gluten free | pass | 5 |  |
-| 17 | chinese food, I am allergic to soy | pass | 6 |  |
+| 14 | a vegetarian dinner without dairy under 350 | pass | 4 |  |
+| 15 | chicken biryani for two | pass | 11 |  |
+| 16 | jain food, gluten free | pass | 6 |  |
+| 17 | chinese food, I am allergic to soy | pass | 5 |  |
 | 18 | make it two | pass | 0 |  |
-| 19 | egg fried rice please | pass | 4 |  |
-| 20 | a dessert under 150 | pass | 4 |  |
-| 21 | a vegetarian dinner without dairy under 350 | pass | 6 |  |
+| 19 | egg fried rice please | pass | 5 |  |
+| 20 | a dessert under 150 | pass | 5 |  |
+| 21 | a vegetarian dinner without dairy under 350 | pass | 4 |  |
 | 22 | chicken biryani for two | pass | 4 |  |
-| 23 | jain food, gluten free | pass | 4 |  |
+| 23 | jain food, gluten free | pass | 6 |  |
 | 24 | chinese food, I am allergic to soy | pass | 6 |  |
 | 25 | make it two | pass | 0 |  |

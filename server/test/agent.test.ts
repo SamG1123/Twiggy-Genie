@@ -1,5 +1,6 @@
 // Agent loop + confirmation gate, against a scripted fake LLM (no real model needed).
 process.env.DB_FILE = ":memory:";
+process.env.LLM_TIMEOUT_SECONDS = "1.5";
 
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
@@ -10,9 +11,13 @@ const { seedIfEmpty } = await import("../src/seed.js");
 const { createUser } = await import("../src/auth.js");
 const { getSession, runTurn, isAffirmative, statedPriceCap, asksToOrder } = await import("../src/agent/genie.js");
 const { getMenu } = await import("../src/services/catalog.js");
+const { addToCart } = await import("../src/services/cart.js");
+const { startGroup, addGroupItem } = await import("../src/services/groups.js");
+const { systemPrompt } = await import("../src/agent/prompt.js");
+const { getCart } = await import("../src/services/cart.js");
 const { db } = await import("../src/db.js");
 
-type Step = { text?: string; tool?: [string, Record<string, unknown>] | ((ctx: Ctx) => [string, Record<string, unknown>]) };
+type Step = { hang?: boolean; text?: string; tool?: [string, Record<string, unknown>] | ((ctx: Ctx) => [string, Record<string, unknown>]) };
 type Ctx = { lastToolResult: any };
 
 let script: Step[] = [];
@@ -31,6 +36,7 @@ before(async () => {
       if (last.role === "tool") ctx.lastToolResult = JSON.parse(last.content);
       const step = script.shift() ?? { text: "ok" };
       res.writeHead(200, { "content-type": "text/event-stream" });
+      if (step.hang) return; // model never answers
       if (step.tool) {
         const [name, args] = typeof step.tool === "function" ? step.tool(ctx) : step.tool;
         res.write(`data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: `c${Math.random()}`, function: { name, arguments: JSON.stringify(args) } }] } }] })}\n\n`);
@@ -211,6 +217,54 @@ test("get_menu filters: less spicy + same ingredient", () => {
   assert.ok(mild.every((x: any) => x.spice_level <= 1));
   const q = getMenu(u, "R001", false, { query: "dosas" }).dishes;
   assert.ok(q.length > 0 && q.every((x: any) => /dosa/i.test(x.name)));
+});
+
+test("if the model hangs after the order is placed, the user is still told it went through", async () => {
+  const u = newUser();
+  const s = getSession(u.id);
+  const d = cheapest();
+  script = [{ tool: ["add_to_cart", { dish_id: d.id, quantity: 1 }] }, { tool: ["preview_order", {}] }, { text: "Place it?" }];
+  await turn(u, s, "something");
+  script = [{ tool: ["place_order", { confirmation_id: s.pending!.id }] }, { hang: true }];
+  const t = await turn(u, s, "yes");
+  assert.equal(ordersOf(u.id), 1);
+  const said = t.events.filter((e) => e.type === "text").map((e) => e.delta).join("");
+  assert.match(said, /order #\d+ .* is placed/);
+  assert.ok(t.events.some((e) => e.type === "order"));
+});
+
+test("a hang before anything is ordered is an error, not a silent stall", async () => {
+  const u = newUser();
+  const s = getSession(u.id);
+  script = [{ hang: true }];
+  await assert.rejects(turn(u, s, "hi"), /took too long/);
+  assert.equal(ordersOf(u.id), 0);
+});
+
+test("genie is told what's in the cart, so 'place the order' means that cart", () => {
+  const u = newUser();
+  addToCart(u, cheapest().id, 2);
+  const p = systemPrompt(u, [], getCart(u));
+  assert.match(p, /cart right now: .*2x/);
+  assert.match(systemPrompt(u, [], { restaurant: null, items: [], total: 0 }), /cart right now: empty/);
+});
+
+test("in a group order, the host's own price limit ignores friends' dishes", async () => {
+  const host = newUser({ diet: "veg" });
+  const friend = newUser({ diet: "nonveg" });
+  const s = getSession(host.id);
+  const d = cheapest();
+  addToCart(host, d.id, 1);
+  const g = startGroup(host);
+  const pricey = db.prepare("SELECT id FROM dishes WHERE restaurant_id = 'R001' AND price > 300 ORDER BY price DESC LIMIT 1").get() as { id: string };
+  addGroupItem(g.code, friend, pricey.id, 2);
+  script = [{ tool: ["preview_order", {}] }, { text: "Place it?" }];
+  const t = await turn(host, s, `ready, mine was under ${d.price + 100}`);
+  const preview = t.events.find((e) => e.type === "preview").preview;
+  assert.ok(!preview.warnings.some((w: any) => w.code === "over_stated_limit"), JSON.stringify(preview.warnings));
+  script = [{ tool: ["place_order", { confirmation_id: s.pending!.id }] }, { text: "Placed" }];
+  await turn(host, s, "yes");
+  assert.equal(ordersOf(host.id), 1);
 });
 
 test("editing the cart after a preview needs a new preview", async () => {
