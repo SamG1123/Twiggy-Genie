@@ -141,6 +141,7 @@ export default function AuthForm({ onAuth }: Props) {
         </form>
 
         <button className="link" onClick={demo} disabled={busy}>or try a demo account (veg, peanut allergy, Bengaluru)</button>
+        <div className="muted small">shared demo login: demo@twiggy.app / twiggy123</div>
       </div>
     </div>
   );
