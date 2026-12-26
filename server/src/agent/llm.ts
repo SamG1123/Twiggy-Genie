@@ -1,5 +1,8 @@
-// Minimal OpenAI-compatible chat client (works with Groq, OpenRouter, Gemini's openai endpoint, OpenAI...).
-// Streams text deltas and collects tool calls.
+// Minimal OpenAI-compatible chat client (works with Groq, OpenRouter, Gemini's openai endpoint, OpenAI,
+// and Bedrock's /openai/v1 endpoint). Streams text deltas and collects tool calls.
+import { SignatureV4 } from "@smithy/signature-v4";
+import { Sha256 } from "@aws-crypto/sha256-js";
+import { defaultProvider } from "@aws-sdk/credential-provider-node";
 
 export type ChatMessage =
   | { role: "system" | "user"; content: string }
@@ -12,14 +15,73 @@ export type ToolDef = { type: "function"; function: { name: string; description?
 
 export type Usage = { prompt_tokens: number; completion_tokens: number };
 
-export type LlmConfig = { baseUrl: string; apiKey: string; model: string };
+export type LlmConfig = { baseUrl: string; apiKey: string; model: string; bedrockRegion?: string };
 
 export function llmConfig(): LlmConfig {
   const apiKey = process.env.LLM_API_KEY || process.env.GROQ_API_KEY || "";
+  const baseUrl = (process.env.LLM_BASE_URL || "https://api.groq.com/openai/v1").replace(/\/$/, "");
+  // bedrock-runtime.<region>.amazonaws.com/openai/v1 -> sign with normal aws creds unless a bedrock api key is set
+  const bedrockRegion = baseUrl.match(/bedrock-runtime\.([a-z0-9-]+)\.amazonaws\.com/)?.[1];
   return {
-    baseUrl: (process.env.LLM_BASE_URL || "https://api.groq.com/openai/v1").replace(/\/$/, ""),
+    baseUrl,
     apiKey,
     model: process.env.LLM_MODEL || "openai/gpt-oss-120b",
+    bedrockRegion: bedrockRegion && !apiKey ? bedrockRegion : undefined,
+  };
+}
+
+let signer: SignatureV4 | null = null;
+
+// sigv4 for bedrock. creds come from the usual places: AWS_ACCESS_KEY_ID/SECRET env vars, or AWS_PROFILE locally
+async function authHeaders(cfg: LlmConfig, url: string, body: string): Promise<Record<string, string>> {
+  if (!cfg.bedrockRegion) return { authorization: `Bearer ${cfg.apiKey}` };
+  signer ??= new SignatureV4({ service: "bedrock", region: cfg.bedrockRegion, credentials: defaultProvider(), sha256: Sha256 });
+  const u = new URL(url);
+  const signed = await signer.sign({
+    method: "POST",
+    protocol: u.protocol,
+    hostname: u.hostname,
+    path: u.pathname,
+    headers: { host: u.hostname, "content-type": "application/json" },
+    body,
+  });
+  return signed.headers as Record<string, string>;
+}
+
+// bedrock's gpt-oss puts its thinking in the text as <reasoning>...</reasoning>. strip it, even when the
+// tags get split across stream chunks
+export function reasoningFilter() {
+  const OPEN = "<reasoning>", CLOSE = "</reasoning>";
+  let inside = false;
+  let pending = "";
+  const partial = (s: string, tag: string) => {
+    for (let k = Math.min(tag.length - 1, s.length); k > 0; k--) if (s.endsWith(tag.slice(0, k))) return k;
+    return 0;
+  };
+  return {
+    push(chunk: string) {
+      pending += chunk;
+      let out = "";
+      for (;;) {
+        const tag = inside ? CLOSE : OPEN;
+        const i = pending.indexOf(tag);
+        if (i >= 0) {
+          if (!inside) out += pending.slice(0, i);
+          pending = pending.slice(i + tag.length);
+          inside = !inside;
+          continue;
+        }
+        const keep = partial(pending, tag);
+        if (!inside) out += pending.slice(0, pending.length - keep);
+        pending = pending.slice(pending.length - keep);
+        return out;
+      }
+    },
+    flush() {
+      const rest = inside ? "" : pending;
+      pending = "";
+      return rest;
+    },
   };
 }
 
@@ -30,7 +92,7 @@ export async function chatStream(
   onText: (delta: string) => void,
   signal?: AbortSignal,
 ): Promise<{ text: string; toolCalls: ToolCall[]; usage: Usage; waitedMs: number }> {
-  if (!cfg.apiKey) throw new Error("LLM_API_KEY is not set");
+  if (!cfg.apiKey && !cfg.bedrockRegion) throw new Error("LLM_API_KEY is not set");
 
   const body = JSON.stringify({
     model: cfg.model,
@@ -48,9 +110,10 @@ export async function chatStream(
   let res: Response;
   let waitedMs = 0;
   for (let attempt = 0; ; attempt++) {
-    res = await fetch(`${cfg.baseUrl}/chat/completions`, {
+    const url = `${cfg.baseUrl}/chat/completions`;
+    res = await fetch(url, {
       method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${cfg.apiKey}` },
+      headers: { "content-type": "application/json", ...(await authHeaders(cfg, url, body)) },
       body,
       signal,
     });
@@ -66,6 +129,12 @@ export async function chatStream(
   }
 
   let text = "";
+  const think = reasoningFilter();
+  const emit = (t: string) => {
+    if (!t) return;
+    text += t;
+    onText(t);
+  };
   const calls: ToolCall[] = [];
   const usage: Usage = { prompt_tokens: 0, completion_tokens: 0 };
 
@@ -93,10 +162,7 @@ export async function chatStream(
       }
       const delta = json.choices?.[0]?.delta;
       if (!delta) continue;
-      if (delta.content) {
-        text += delta.content;
-        onText(delta.content);
-      }
+      if (delta.content) emit(think.push(delta.content));
       for (const tc of delta.tool_calls ?? []) {
         const i = tc.index ?? calls.length;
         calls[i] ??= { id: "", type: "function", function: { name: "", arguments: "" } };
@@ -106,6 +172,9 @@ export async function chatStream(
       }
     }
   }
+
+  emit(think.flush());
+  if (!text.trim()) text = "";
 
   const toolCalls = calls.filter(Boolean).map((c, i) => ({ ...c, id: c.id || `call_${Date.now()}_${i}` }));
   return { text, toolCalls, usage, waitedMs };

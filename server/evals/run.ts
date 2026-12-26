@@ -42,8 +42,8 @@ if (flag("--ids")) {
 
 seedIfEmpty();
 const cfg = llmConfig();
-if (!cfg.apiKey) {
-  console.error("Set LLM_API_KEY (or GROQ_API_KEY) to run evals.");
+if (!cfg.apiKey && !cfg.bedrockRegion) {
+  console.error("Set LLM_API_KEY (or point LLM_BASE_URL at bedrock with aws creds) to run evals.");
   process.exit(1);
 }
 
