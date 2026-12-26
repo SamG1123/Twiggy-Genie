@@ -86,7 +86,15 @@ export function searchRestaurants(user: User, p: SearchParams) {
   const rows = db.prepare("SELECT * FROM restaurants WHERE city = ? COLLATE NOCASE").all(city) as RestaurantRow[];
   const dishStmt = db.prepare("SELECT * FROM dishes WHERE restaurant_id = ?");
   const tokens = words(p.query ?? "").filter((t) => t.length > 1 || /\d/.test(t)).map(singular);
-  const cuisine = p.cuisine?.trim().toLowerCase();
+  let cuisine = p.cuisine?.trim().toLowerCase();
+  // "breakfast"/"lunch" aren't cuisines; a filter that can't match anything would just return nothing,
+  // so drop it and say so (the query words still apply)
+  let note: string | undefined;
+  if (cuisine && !rows.some((r) => r.cuisine.toLowerCase().includes(cuisine!))) {
+    const known = [...new Set(rows.map((r) => r.cuisine))].sort().join(", ");
+    note = `No restaurant in ${city} has a "${p.cuisine}" cuisine, so that filter was ignored. Cuisines here: ${known}. Use query with dish words (e.g. idli, dosa, upma for breakfast) instead.`;
+    cuisine = undefined;
+  }
 
   const results = [];
   // dishes that matched the search but were filtered out for this user's diet/allergens.
@@ -141,6 +149,7 @@ export function searchRestaurants(user: User, p: SearchParams) {
     count: results.length,
     restaurants: results.slice(0, p.limit ?? 10),
     hidden_for_profile: { count: hidden, reasons },
+    ...(note ? { note } : {}),
   };
 }
 
