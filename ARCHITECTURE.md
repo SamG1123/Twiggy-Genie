@@ -46,7 +46,7 @@ SQLite instead of Postgres: one file, zero setup, and the built-in driver means 
 
 PLACED → ACCEPTED (1 min) → PREPARING (2 min) → OUT_FOR_DELIVERY (2 + prep) → DELIVERED (2 + prep + travel).
 
-The simulator ticks every second and also runs lazily whenever an order is read, so `track_order` is always current. Time is scaled with `SIM_SECONDS_PER_MINUTE`. Status changes go out on an EventEmitter, and `/api/orders/live` streams them to the chat. Cancelling only works in PLACED/ACCEPTED, and closed restaurants are rejected when adding to the cart, at preview and again at place.
+The simulator ticks every second and also runs lazily whenever an order is read, so `track_order` is always current. Time is scaled with `SIM_SECONDS_PER_MINUTE`, and the clock only starts after `ORDER_HOLD_SECONDS` (20s) in PLACED. With the fast demo clock the cancel window used to be ~4 seconds, which nobody could hit by hand. Status changes go out on an EventEmitter, and `/api/orders/live` streams them to the chat. Cancelling only works in PLACED/ACCEPTED, and closed restaurants are rejected when adding to the cart, at preview and again at place.
 
 ## why the confirmation id lives in code
 

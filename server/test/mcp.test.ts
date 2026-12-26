@@ -1,6 +1,7 @@
 // End to end over real HTTP using the official MCP client.
 process.env.DB_FILE = ":memory:";
 process.env.SIM_SECONDS_PER_MINUTE = "0.01";
+process.env.ORDER_HOLD_SECONDS = "0";
 
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";

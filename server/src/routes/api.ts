@@ -46,7 +46,8 @@ router.post("/auth/logout", h((req) => {
 router.post("/eval/token", h((req) => {
   const p = evalTokenInput.parse(req.body ?? {});
   const email = `eval-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@eval.twiggy.local`;
-  const user = createUser(email, null, { ...p, budget: Math.round(p.budget) }, true);
+  const name = `Guest ${Math.floor(100 + Math.random() * 900)}`;
+  const user = createUser(email, null, { ...p, name, budget: Math.round(p.budget) }, true);
   return { token: createSession(user.id), user_id: user.id };
 }));
 

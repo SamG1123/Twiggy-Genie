@@ -10,7 +10,12 @@ export default function CartPanel({ token, cart, onCart }: { token: string; cart
   // while a group order is open, friends can add stuff any time, so keep the cart fresh
   useEffect(() => {
     if (!group) return;
-    const t = setInterval(() => api<Cart>("/api/cart", token).then(onCart).catch(() => {}), 4000);
+    const t = setInterval(() => {
+      api<Cart>("/api/cart", token).then(onCart).catch(() => {});
+      api<Group>(`/api/groups/${group.code}`, token).catch((e) => {
+        if (e.status === 410 || e.status === 404) setGroup(null);
+      });
+    }, 4000);
     return () => clearInterval(t);
   }, [group, token, onCart]);
 

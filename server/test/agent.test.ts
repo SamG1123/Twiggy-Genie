@@ -188,6 +188,10 @@ test("asking 'shall I place it?' without a preview makes genie preview first", a
   script = [{ tool: ["add_to_cart", { dish_id: d.id, quantity: 1 }] }, { text: "Added it. Shall I place the order?" }, { tool: ["preview_order", {}] }, { text: "Here's the preview, place it?" }];
   const t = await turn(u, s, "something cheap");
   assert.ok(t.events.some((e) => e.type === "preview"), "preview card should be shown");
+  // the early "Shall I place the order?" is taken back so it isn't shown twice
+  const shown = t.events.reduce((acc: string, e: any) => (e.type === "text" ? acc + e.delta : e.type === "text_reset" ? e.text : acc), "");
+  assert.ok(!shown.includes("Added it"), shown);
+  assert.ok(shown.includes("Here's the preview"));
   assert.ok(s.pending, "and the preview is pending for the user's yes");
   assert.equal(ordersOf(u.id), 0);
 });
