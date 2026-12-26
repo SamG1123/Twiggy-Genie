@@ -44,6 +44,8 @@ export type Session = {
   yesSincePreview: number;
   // price limit the user said in chat ("under 150"), lasts until the order is placed or they say a new one
   priceCap: number | null;
+  // dishes that were already in the cart when this chat started (left over from an earlier chat)
+  leftover: Set<string> | null;
 };
 
 const MAX_STEPS = 8;
@@ -60,7 +62,7 @@ export function getSession(userId: number, id?: string): Session {
   const key = `${userId}:${sid}`;
   let s = sessions.get(key);
   if (!s) {
-    s = { id: sid, userId, messages: [], turn: 0, pending: null, yesSincePreview: 0, priceCap: null };
+    s = { id: sid, userId, messages: [], turn: 0, pending: null, yesSincePreview: 0, priceCap: null, leftover: null };
     sessions.set(key, s);
   }
   return s;
@@ -93,6 +95,9 @@ function ownTotal(p: { total: number; delivery_fee: number; items: { line_total:
   if (!p.items.some((i) => i.added_by)) return p.total;
   return p.items.filter((i) => !i.added_by).reduce((sum, i) => sum + i.line_total, 0) + p.delivery_fee;
 }
+
+// "also add", "and a coke", "with it", "plus", "aur", "bhi"...
+const ADDING = /\b(add|also|and|with|plus|too|more|another|extra|aur|bhi)\b/i;
 
 export function statedPriceCap(text: string): number | null {
   const m = text.match(CAP_BEFORE) ?? text.match(CAP_AFTER);
@@ -172,6 +177,10 @@ export async function runTurn(
   let llmCalls = 0;
 
   s.turn++;
+  if (s.turn === 1) {
+    const left = getCart(user).items.map((i: { dish_id: string }) => i.dish_id);
+    s.leftover = left.length ? new Set(left) : null;
+  }
   if (s.pending) s.yesSincePreview = isAffirmative(text) ? s.yesSincePreview + 1 : 0;
   const cap = statedPriceCap(text);
   if (cap) s.priceCap = cap;
@@ -284,10 +293,23 @@ export async function runTurn(
           args = { confirmation_id: s.pending!.id, acknowledge_warnings: s.pending!.warnings.length > 0 };
         }
 
+        // new chat, cart only has leftovers from an earlier chat, and the user asked for a dish without
+        // saying "add"/"also": they mean instead, not on top. (the model kept piling onto the old cart)
+        let clearedLeftovers = false;
+        if (name === "add_to_cart" && s.leftover && !args.replace_cart && !ADDING.test(text)) {
+          const now = getCart(user).items.map((i: { dish_id: string }) => i.dish_id);
+          if (now.length && now.every((id: string) => s.leftover!.has(id))) {
+            args = { ...args, replace_cart: true };
+            clearedLeftovers = true;
+          }
+        }
+        if (CART_TOOLS.has(name)) s.leftover = null;
+
         emit({ type: "tool_call", id: call.id, name, args });
         const res = (await client.callTool({ name, arguments: args })) as any;
         const ok = !res.isError;
         let result: any = ok ? res.structuredContent : safeJson(res.content?.[0]?.text);
+        if (ok && clearedLeftovers) result = { ...result, note: "Started a fresh cart: the items that were in it came from an earlier chat. Mention that you cleared them." };
         if (ok && name === "preview_order" && s.priceCap) {
           const capTotal = ownTotal(result);
           if (capTotal > s.priceCap) {

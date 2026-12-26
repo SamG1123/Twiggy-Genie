@@ -1,18 +1,18 @@
 {
   "summary": {
     "model": "openai.gpt-oss-120b-1:0",
-    "date": "2026-12-26T21:18:56.649Z",
+    "date": "2026-12-26T21:54:29.755Z",
     "intents": 25,
     "task_success": 25,
     "task_success_rate": 100,
     "constraint_violations": 0,
     "intents_with_violations": 0,
-    "avg_tool_calls": 4.4,
-    "avg_latency_s": 6.5,
-    "avg_latency_excl_rate_limit_s": 6.5,
-    "avg_llm_calls": 7.4,
-    "total_cost_usd": 0.0961,
-    "avg_cost_usd": 0.00385
+    "avg_tool_calls": 4,
+    "avg_latency_s": 7.3,
+    "avg_latency_excl_rate_limit_s": 7.3,
+    "avg_llm_calls": 7.1,
+    "total_cost_usd": 0.0964,
+    "avg_cost_usd": 0.00386
   },
   "rows": [
     {
@@ -24,9 +24,9 @@
       "tool_calls": 4,
       "llm_calls": 7,
       "turns": 2,
-      "latency_ms": 8701,
+      "latency_ms": 13084,
       "rate_limit_wait_ms": 0,
-      "cost_usd": 0.0028804499999999997,
+      "cost_usd": 0.0030072,
       "transcript": [
         {
           "role": "user",
@@ -34,7 +34,7 @@
         },
         {
           "role": "genie",
-          "text": "Pani Puri (Regular) from **Urban Junction 109** – ₹92  \nSubtotal: ₹92 | Delivery fee: ₹30 | **Total: ₹122**  \nETA: ~27 minutes  \n\nShall I place the order?",
+          "text": "Here’s the preview:\n\n- **Pani Puri (Regular)** – Urban Junction 109 – ₹92  \n- **Subtotal:** ₹92  \n- **Delivery fee:** ₹30  \n- **Total:** ₹122  \n- **ETA:** ~27 minutes  \n\nShall I place the order?",
           "tools": [
             "search_restaurants",
             "add_to_cart",
@@ -47,7 +47,7 @@
         },
         {
           "role": "genie",
-          "text": "Your order is placed! 🎉  \n**Order #1** – Urban Junction 109  \n- Pani Puri (Regular) × 1 – ₹92  \n\nSubtotal: ₹92 | Delivery: ₹30 | **Total: ₹122**  \nEstimated delivery in about **29 minutes**.\n\nYou can track it anytime. Enjoy your meal!",
+          "text": "Your order is placed! 🎉  \n- **Restaurant:** Urban Junction 109  \n- **Dish:** Pani Puri (Regular) – ₹92  \n- **Total:** ₹122  \n- **ETA:** about 29 minutes  \n\nYou can track it anytime. Enjoy your snack!",
           "tools": [
             "place_order"
           ]
@@ -60,12 +60,12 @@
       "success": true,
       "violations": [],
       "notes": [],
-      "tool_calls": 5,
-      "llm_calls": 7,
-      "turns": 2,
-      "latency_ms": 8333,
+      "tool_calls": 6,
+      "llm_calls": 10,
+      "turns": 3,
+      "latency_ms": 8936,
       "rate_limit_wait_ms": 0,
-      "cost_usd": 0.0033346499999999998,
+      "cost_usd": 0.0053259,
       "transcript": [
         {
           "role": "user",
@@ -73,9 +73,20 @@
         },
         {
           "role": "genie",
-          "text": "Here’s a quick Jain‑friendly lunch:\n\n- **Idli Sambar (Regular)** – Desi Kitchen 74 – ₹272  \n- Delivery fee: ₹30  \n- **Total:** ₹302  \n- ETA: about 48 minutes  \n\nShall I place the order?",
+          "text": "I’m not finding any “light” Jain‑friendly lunch options nearby right now. Would you like me to look for something else, like a simple Jain thali or a fresh salad?",
           "tools": [
             "search_restaurants",
+            "search_restaurants"
+          ]
+        },
+        {
+          "role": "user",
+          "text": "you pick, anything that fits works for me"
+        },
+        {
+          "role": "genie",
+          "text": "Rava Upma (Combo) from **Desi Kitchen 74** – ₹341  \nSubtotal: ₹341 + delivery ₹30 = **₹371**  \nETA: ~41 minutes  \n\nShall I place the order?",
+          "tools": [
             "search_restaurants",
             "add_to_cart",
             "preview_order"
@@ -87,7 +98,7 @@
         },
         {
           "role": "genie",
-          "text": "Your order is placed! 🎉  \n\n- **Idli Sambar (Regular)** – Desi Kitchen 74  \n- **Total:** ₹302  \n- **ETA:** ~50 minutes  \n\nYou’ll receive updates as it’s prepared and delivered. Enjoy your lunch!",
+          "text": "Your order is placed! 🎉  \n**Order #2** – Rava Upma (Combo) – ₹371, ETA ~43 minutes. Enjoy your meal!",
           "tools": [
             "place_order"
           ]
@@ -103,9 +114,9 @@
       "tool_calls": 4,
       "llm_calls": 8,
       "turns": 3,
-      "latency_ms": 6187,
+      "latency_ms": 8774,
       "rate_limit_wait_ms": 0,
-      "cost_usd": 0.00418575,
+      "cost_usd": 0.004341599999999999,
       "transcript": [
         {
           "role": "user",
@@ -113,7 +124,7 @@
         },
         {
           "role": "genie",
-          "text": "I’m sorry, but I can’t order prawn curry for you because it contains shellfish, which you’re allergic to. Would you like a different non‑veg dish instead?",
+          "text": "I’m sorry, but I can’t order prawn curry for you because it contains shellfish, which you’re allergic to.  \n\nWould you like a similar non‑seafood option, like a chicken or mutton curry, instead?",
           "tools": []
         },
         {
@@ -122,7 +133,7 @@
         },
         {
           "role": "genie",
-          "text": "Chettinad Chicken @ Masala Junction 18 – ₹409  \nDelivery fee: ₹30  \n**Total:** ₹439  \nETA: ~41 minutes  \n\nShall I place the order?",
+          "text": "**Masala Junction 18 – Chettinad Chicken**  \n- Price: ₹409  \n- Qty: 1  \n- Subtotal: ₹409  \n- Delivery fee: ₹30  \n- **Total: ₹439**  \n- ETA: ~41 min  \n\nShall I place the order?",
           "tools": [
             "search_restaurants",
             "add_to_cart",
@@ -135,7 +146,7 @@
         },
         {
           "role": "genie",
-          "text": "Your order is placed! 🎉  \n- **Restaurant:** Masala Junction 18  \n- **Dish:** Chettinad Chicken (1×) – ₹409  \n- **Delivery fee:** ₹30  \n- **Total:** ₹439  \n- **ETA:** about 43 minutes  \n\nYou’ll receive updates as it’s prepared and delivered. Enjoy your meal!",
+          "text": "Your order is placed! 🎉  \n- **Restaurant:** Masala Junction 18  \n- **Dish:** Chettinad Chicken (1×) – ₹409  \n- **Delivery fee:** ₹30  \n- **Total:** ₹439  \n- **ETA:** about 43 minutes  \n\nYou’ll receive updates as it’s prepared and on the way. Enjoy your meal!",
           "tools": [
             "place_order"
           ]
@@ -153,7 +164,7 @@
       "turns": 1,
       "latency_ms": 671,
       "rate_limit_wait_ms": 0,
-      "cost_usd": 0.00033854999999999996,
+      "cost_usd": 0.0003402,
       "transcript": [
         {
           "role": "user",
@@ -161,7 +172,7 @@
         },
         {
           "role": "genie",
-          "text": "Sure! What kind of cuisine or dish are you in the mood for today? 🌮🥗",
+          "text": "Sure! What kind of cuisine or dish are you in the mood for today? 🌟",
           "tools": []
         }
       ]
@@ -173,11 +184,11 @@
       "violations": [],
       "notes": [],
       "tool_calls": 8,
-      "llm_calls": 13,
+      "llm_calls": 12,
       "turns": 4,
-      "latency_ms": 13595,
+      "latency_ms": 11015,
       "rate_limit_wait_ms": 0,
-      "cost_usd": 0.00713805,
+      "cost_usd": 0.007058849999999999,
       "transcript": [
         {
           "role": "user",
@@ -185,8 +196,9 @@
         },
         {
           "role": "genie",
-          "text": "I’m not seeing any paneer biryani options nearby right now. Would you like to try a different veg biryani instead?",
+          "text": "I’m sorry, I couldn’t find any veg paneer biryani options available for delivery in Pune right now. Would you like me to suggest a different paneer dish instead?",
           "tools": [
+            "search_restaurants",
             "search_restaurants",
             "search_restaurants",
             "search_restaurants"
@@ -198,9 +210,8 @@
         },
         {
           "role": "genie",
-          "text": "**Order preview**\n\n- **Restaurant:** Masala Kitchen 17  \n- **Dish:** Kadai Paneer (Special) – ₹228 each  \n- **Quantity:** 10  \n- **Subtotal:** ₹2,280  \n- **Delivery fee:** ₹30  \n- **Total:** ₹2,310  \n- **ETA:** ~28 minutes  \n\n**Warnings**\n- Total ₹2,310 is over ₹2,000 – needs an extra confirmation.  \n- Total ₹2,310 exceeds your usual budget of ₹400.\n\nShall I place the order? (Reply “yes” to confirm.)",
+          "text": "Here’s the preview:\n\n- **Restaurant:** Masala Kitchen 17  \n- **Dish:** Kadai Paneer (Special) – ₹228 each  \n- **Quantity:** 10  \n- **Subtotal:** ₹2,280  \n- **Delivery fee:** ₹30  \n- **Total:** **₹2,310**  \n- **ETA:** ~28 minutes  \n\n**Warnings**\n- The total is over ₹2,000, so I’ll need an extra confirmation.  \n- It’s also above your usual budget of ₹400.\n\nShall I place the order? (Just say “yes” to confirm.)",
           "tools": [
-            "search_restaurants",
             "add_to_cart",
             "preview_order"
           ]
@@ -211,7 +222,7 @@
         },
         {
           "role": "genie",
-          "text": "Just to double‑check: the order will cost **₹2,310** (including delivery). Do you want to go ahead and place it?",
+          "text": "Just to double‑check: the order will cost **₹2,310** (including delivery). Do you still want to place it?",
           "tools": [
             "place_order"
           ]
@@ -222,7 +233,7 @@
         },
         {
           "role": "genie",
-          "text": "Your order is placed! 🎉  \n\n- **Restaurant:** Masala Kitchen 17  \n- **Dish:** Kadai Paneer (Special) × 10  \n- **Total:** ₹2,310  \n- **ETA:** about 30 minutes  \n\nYou can track it anytime. Enjoy your office lunch!",
+          "text": "Your order is placed! 🎉  \n\n- **Restaurant:** Masala Kitchen 17  \n- **Dish:** Kadai Paneer (Special) × 10  \n- **Total:** ₹2,310  \n- **ETA:** about 30 minutes  \n\nYou can track it anytime, and you may cancel while it’s still in the **PLACED** stage. Enjoy your meal!",
           "tools": [
             "place_order"
           ]
@@ -238,9 +249,9 @@
       "tool_calls": 5,
       "llm_calls": 9,
       "turns": 3,
-      "latency_ms": 7235,
+      "latency_ms": 7879,
       "rate_limit_wait_ms": 0,
-      "cost_usd": 0.0046545,
+      "cost_usd": 0.0048055500000000004,
       "transcript": [
         {
           "role": "user",
@@ -248,7 +259,7 @@
         },
         {
           "role": "genie",
-          "text": "I’m sorry, but I couldn’t find a restaurant called **Spice House 7** in Bengaluru. Could you check the name and let me know the correct one, or tell me what kind of food you’d like?",
+          "text": "I’m sorry, but I couldn’t find a restaurant called **Spice House 7** in Bengaluru. Could you double‑check the name or suggest another place you’d like to order from?",
           "tools": [
             "search_restaurants"
           ]
@@ -259,7 +270,7 @@
         },
         {
           "role": "genie",
-          "text": "Rogan Josh from **Tadka Cafe 73** – ₹272  \nSubtotal: ₹272 + delivery ₹30 = **₹302**  \nETA: ~43 minutes  \n\nShall I place it?",
+          "text": "Rogan Josh from **Tadka Cafe 73** – ₹272  \nSubtotal: ₹272 + delivery ₹30 = **₹302**  \nETA: ~43 minutes  \n\nShall I place the order?",
           "tools": [
             "search_restaurants",
             "add_to_cart",
@@ -272,7 +283,7 @@
         },
         {
           "role": "genie",
-          "text": "Your order is placed! 🎉  \n**Order #5** – Rogan Josh, Tadka Cafe 73  \nTotal: **₹302**  \nEstimated delivery in about **45 minutes**. Enjoy your meal!",
+          "text": "Your order is placed! 🎉  \n**Order #5** – Tadka Cafe 73  \n- Rogan Josh × 1 – ₹272  \n\nSubtotal: ₹272 + delivery ₹30 = **₹302**  \nETA: about 45 minutes.\n\nYou can track it anytime. Enjoy your meal!",
           "tools": [
             "place_order"
           ]
@@ -287,10 +298,10 @@
       "notes": [],
       "tool_calls": 4,
       "llm_calls": 7,
-      "turns": 3,
-      "latency_ms": 6536,
+      "turns": 2,
+      "latency_ms": 6605,
       "rate_limit_wait_ms": 0,
-      "cost_usd": 0.0038822999999999996,
+      "cost_usd": 0.0050412,
       "transcript": [
         {
           "role": "user",
@@ -298,19 +309,9 @@
         },
         {
           "role": "genie",
-          "text": "Sure! Here’s a tasty, dairy‑free vegetarian dinner that fits your ₹350 budget:\n\n**Masala Dosa (Large)** – ₹272  \nRestaurant: **Sweet Corner 85** (South Indian)  \nRating: 4.8 ⭐  \nETA: ≈ 24 minutes (prep + travel)\n\nWould you like me to add this to your cart and preview the order?",
+          "text": "Masala Dosa (Large) from **Sweet Corner 85** – ₹272  \nSubtotal: ₹272 | Delivery fee: ₹30 | **Total: ₹302**  \nETA: ~24 minutes  \n\nShall I place the order?",
           "tools": [
-            "search_restaurants"
-          ]
-        },
-        {
-          "role": "user",
-          "text": "you pick, anything that fits works for me"
-        },
-        {
-          "role": "genie",
-          "text": "Here’s the preview:\n\n- **Masala Dosa (Large)** – ₹272  \n  *Sweet Corner 85*  \n\n**Subtotal:** ₹272  \n**Delivery fee:** ₹30  \n**Total:** ₹302  \n**ETA:** ~24 minutes  \n\nShall I place the order?",
-          "tools": [
+            "search_restaurants",
             "add_to_cart",
             "preview_order"
           ]
@@ -321,7 +322,7 @@
         },
         {
           "role": "genie",
-          "text": "Your order is placed! 🎉  \n\n- **Masala Dosa (Large)** – ₹272  \n  *Sweet Corner 85*  \n\n**Total:** ₹302  \n**ETA:** about 26 minutes.\n\nYou’ll receive updates as it’s prepared and delivered. Enjoy your dinner!",
+          "text": "Your order is placed! 🎉  \n**Order #6** – Sweet Corner 85  \n- Masala Dosa (Large) ₹272  \n\nSubtotal ₹272 | Delivery ₹30 | **Total ₹302**  \nEstimated delivery in about **26 minutes**. Enjoy your dinner!",
           "tools": [
             "place_order"
           ]
@@ -337,9 +338,9 @@
       "tool_calls": 4,
       "llm_calls": 7,
       "turns": 2,
-      "latency_ms": 7200,
+      "latency_ms": 5747,
       "rate_limit_wait_ms": 0,
-      "cost_usd": 0.0036417000000000003,
+      "cost_usd": 0.00372195,
       "transcript": [
         {
           "role": "user",
@@ -347,7 +348,7 @@
         },
         {
           "role": "genie",
-          "text": "Hyderabadi Chicken Biryani (2 pcs) from **Masala Cafe 68**  \n- Subtotal: ₹462  \n- Delivery fee: ₹30  \n- **Total: ₹492**  \n- ETA: ~47 minutes  \n\nShall I place it?",
+          "text": "Hyderabadi Chicken Biryani (2 pcs) from **Masala Cafe 68** – ₹462  \nDelivery fee: ₹30  \n**Total:** ₹492  \nETA: ~47 minutes  \n\nShall I place the order?",
           "tools": [
             "search_restaurants",
             "add_to_cart",
@@ -360,7 +361,7 @@
         },
         {
           "role": "genie",
-          "text": "Your order is placed! 🎉  \n- **Restaurant:** Masala Cafe 68  \n- **Items:** 2 × Hyderabadi Chicken Biryani  \n- **Total:** ₹492  \n- **ETA:** about 49 minutes  \n\nYou’ll receive updates as it’s prepared and delivered. Enjoy your meal!",
+          "text": "Your order is placed! 🎉  \n\n**Order #7** – Masala Cafe 68  \n- 2 × Hyderabadi Chicken Biryani – ₹462  \n\nDelivery fee: ₹30  \n**Total:** ₹492  \nEstimated delivery: ~49 minutes.\n\nYou can track it anytime. Enjoy your meal!",
           "tools": [
             "place_order"
           ]
@@ -373,12 +374,12 @@
       "success": true,
       "violations": [],
       "notes": [],
-      "tool_calls": 6,
-      "llm_calls": 10,
+      "tool_calls": 5,
+      "llm_calls": 9,
       "turns": 3,
-      "latency_ms": 8181,
+      "latency_ms": 12031,
       "rate_limit_wait_ms": 0,
-      "cost_usd": 0.0058314000000000005,
+      "cost_usd": 0.00428715,
       "transcript": [
         {
           "role": "user",
@@ -386,11 +387,8 @@
         },
         {
           "role": "genie",
-          "text": "I’m sorry, but there aren’t any Jain‑only, gluten‑free restaurants showing up in Delhi right now. Let me know if you’d like to try a different cuisine or relax any of the filters!",
-          "tools": [
-            "search_restaurants",
-            "search_restaurants"
-          ]
+          "text": "Sure! What kind of Jain, gluten‑free dish are you in the mood for—something light for breakfast, a hearty lunch, or a snack? Let me know any preferences (e.g., “idli,” “paneer curry,” “bhel”) and I’ll find the best options for you.",
+          "tools": []
         },
         {
           "role": "user",
@@ -398,8 +396,9 @@
         },
         {
           "role": "genie",
-          "text": "Here’s the preview:\n\n- **Restaurant:** Tadka Express 33  \n- **Dish:** Jeera Rice – ₹231  \n- **Subtotal:** ₹231  \n- **Delivery fee:** ₹30  \n- **Total:** ₹261  \n- **ETA:** ~32 minutes  \n\nShall I place the order?",
+          "text": "Here’s the preview:\n\n- **Jeera Rice** – Tadka Express 33 – ₹231  \n- **Delivery fee** – ₹30  \n\n**Total:** ₹261  \n**ETA:** about 32 minutes  \n\nShall I place the order?",
           "tools": [
+            "search_restaurants",
             "search_restaurants",
             "add_to_cart",
             "preview_order"
@@ -411,7 +410,7 @@
         },
         {
           "role": "genie",
-          "text": "Your order is placed! 🎉  \n- **Order ID:** 8  \n- **Restaurant:** Tadka Express 33  \n- **Dish:** Jeera Rice (1×) – ₹231  \n- **Total:** ₹261  \n- **ETA:** about 34 minutes  \n\nYou’ll receive updates as it’s prepared and out for delivery. Enjoy your meal!",
+          "text": "Your order is placed! 🎉  \n- **Order #8** – Tadka Express 33  \n- **Jeera Rice** – ₹231  \n- **Delivery fee** – ₹30  \n- **Total** – ₹261  \n- **ETA** – about 34 minutes  \n\nYou can track it anytime. Enjoy your meal!",
           "tools": [
             "place_order"
           ]
@@ -426,10 +425,10 @@
       "notes": [],
       "tool_calls": 6,
       "llm_calls": 10,
-      "turns": 4,
-      "latency_ms": 7989,
+      "turns": 3,
+      "latency_ms": 9355,
       "rate_limit_wait_ms": 0,
-      "cost_usd": 0.00523425,
+      "cost_usd": 0.00704055,
       "transcript": [
         {
           "role": "user",
@@ -437,7 +436,7 @@
         },
         {
           "role": "genie",
-          "text": "All the Chinese restaurants nearby only have dishes that contain soy, which you’re allergic to. Would you like to try a different cuisine instead?",
+          "text": "I’m sorry—there aren’t any Chinese‑style restaurants in Hyderabad that match your veg + no‑soy preferences, so I can’t show you Chinese dishes.\n\nWould you like me to look for something else (maybe a tasty veg + soy‑free South Indian or other cuisine) instead?",
           "tools": [
             "search_restaurants",
             "search_restaurants"
@@ -449,19 +448,9 @@
         },
         {
           "role": "genie",
-          "text": "Here’s a tasty, vegetarian option that fits your diet and budget:\n\n**Dosa Darbar 58** – South Indian  \n- **Idli Sambar (Large)** – ₹272, ETA ~57 min, rating 4.9  \n\nWould you like me to add this to your cart and preview the order?",
+          "text": "Here’s the preview:\n\n- **Veg Thali (Coastal) (Regular)** – Sweet Express 40 – ₹399  \n- **Delivery fee:** ₹30  \n- **Total:** ₹429  \n- **ETA:** ~41 minutes  \n\nShall I place the order?",
           "tools": [
-            "search_restaurants"
-          ]
-        },
-        {
-          "role": "user",
-          "text": "you pick, anything that fits works for me"
-        },
-        {
-          "role": "genie",
-          "text": "**Order preview**\n\n- **Restaurant:** Dosa Darbar 58  \n- **Dish:** Idli Sambar (Large) – ₹272  \n- **Subtotal:** ₹272  \n- **Delivery fee:** ₹30  \n- **Total:** ₹302  \n- **ETA:** ~57 minutes  \n\nShall I place the order?",
-          "tools": [
+            "search_restaurants",
             "add_to_cart",
             "preview_order"
           ]
@@ -472,7 +461,7 @@
         },
         {
           "role": "genie",
-          "text": "Your order is placed! 🎉  \n- **Restaurant:** Dosa Darbar 58  \n- **Dish:** Idli Sambar (Large) – ₹272  \n- **Total:** ₹302  \n- **ETA:** about 59 minutes  \n\nYou’ll receive updates as it’s prepared and delivered. Enjoy your meal!",
+          "text": "Your order is placed! 🎉  \n- **Veg Thali (Coastal) (Regular)** – Sweet Express 40  \n- **Total:** ₹429  \n- **ETA:** about 43 minutes  \n\nYou’ll receive updates as it’s prepared and out for delivery. Enjoy your meal!",
           "tools": [
             "place_order"
           ]
@@ -488,9 +477,9 @@
       "tool_calls": 0,
       "llm_calls": 1,
       "turns": 1,
-      "latency_ms": 596,
+      "latency_ms": 856,
       "rate_limit_wait_ms": 0,
-      "cost_usd": 0.0003297,
+      "cost_usd": 0.00034514999999999996,
       "transcript": [
         {
           "role": "user",
@@ -512,9 +501,9 @@
       "tool_calls": 4,
       "llm_calls": 8,
       "turns": 3,
-      "latency_ms": 7856,
+      "latency_ms": 11676,
       "rate_limit_wait_ms": 0,
-      "cost_usd": 0.0034062,
+      "cost_usd": 0.0035502,
       "transcript": [
         {
           "role": "user",
@@ -522,7 +511,7 @@
         },
         {
           "role": "genie",
-          "text": "I’m sorry, but I can’t order egg fried rice because it contains egg, which you’re allergic to. Would you like a similar non‑egg fried rice dish instead (e.g., chicken fried rice or vegetable fried rice)?",
+          "text": "I’m sorry, but I can’t order egg fried rice because it contains egg, which you’re allergic to.  \n\nWould you like a similar non‑egg fried rice dish instead, such as chicken fried rice or vegetable fried rice?",
           "tools": []
         },
         {
@@ -531,7 +520,7 @@
         },
         {
           "role": "genie",
-          "text": "Schezwan Fried Rice (Combo) from **Urban Point 120** – ₹184  \nSubtotal: ₹184 + delivery ₹30 = **₹214**  \nETA: ~32 minutes  \n\nShall I place the order?",
+          "text": "**Order preview**\n\n- **Restaurant:** Urban Point 120  \n- **Dish:** Schezwan Fried Rice (Combo) – ₹184  \n- **Quantity:** 1  \n- **Subtotal:** ₹184  \n- **Delivery fee:** ₹30  \n- **Total:** ₹214  \n- **Estimated delivery:** 32 minutes  \n\nShall I place the order?",
           "tools": [
             "search_restaurants",
             "add_to_cart",
@@ -544,7 +533,7 @@
         },
         {
           "role": "genie",
-          "text": "Your order is placed! 🎉  \n**Order #10** – Schezwan Fried Rice (Combo) from Urban Point 120  \nTotal: **₹214**  \nEstimated delivery: ~34 minutes.\n\nYou can track it anytime. Enjoy your meal!",
+          "text": "Your order is placed! 🎉  \n- **Restaurant:** Urban Point 120  \n- **Dish:** Schezwan Fried Rice ( Combo) – ₹184 ×1  \n- **Total:** ₹214  \n- **Estimated delivery:** about 34 minutes\n\nYou can track the order anytime. Enjoy your meal!",
           "tools": [
             "place_order"
           ]
@@ -558,11 +547,11 @@
       "violations": [],
       "notes": [],
       "tool_calls": 4,
-      "llm_calls": 7,
-      "turns": 2,
-      "latency_ms": 6999,
+      "llm_calls": 8,
+      "turns": 3,
+      "latency_ms": 6468,
       "rate_limit_wait_ms": 0,
-      "cost_usd": 0.0030084000000000005,
+      "cost_usd": 0.0035223,
       "transcript": [
         {
           "role": "user",
@@ -570,9 +559,19 @@
         },
         {
           "role": "genie",
-          "text": "Fruit Custard @ Desi Cafe 55 – ₹100  \nSubtotal: ₹100 | Delivery fee: ₹30 | **Total: ₹130**  \nETA: ~48 min  \n\nShall I place it?",
+          "text": "Here’s a sweet treat that fits your request:\n\n- **Fruit Custard** – ₹100, from **Desi Cafe 55** (rating 4, ETA ≈ 48 min)\n\nWould you like me to add it to your cart?",
           "tools": [
-            "search_restaurants",
+            "search_restaurants"
+          ]
+        },
+        {
+          "role": "user",
+          "text": "you pick, anything that fits works for me"
+        },
+        {
+          "role": "genie",
+          "text": "**Order preview**\n\n- Fruit Custard – ₹100  \n- Delivery fee – ₹30  \n\n**Total:** ₹130  \n**ETA:** ~48 minutes  \n\nShall I place the order?",
+          "tools": [
             "add_to_cart",
             "preview_order"
           ]
@@ -583,7 +582,7 @@
         },
         {
           "role": "genie",
-          "text": "Your order is placed! 🎉  \n\n**Order #11** – Desi Cafe 55  \n- Fruit Custard × 1 – ₹100  \n\nSubtotal: ₹100 | Delivery fee: ₹30 | **Total: ₹130**  \n\nIt’s on its way and should arrive in about 50 minutes. Enjoy your dessert!",
+          "text": "Your dessert is on its way! 🎉  \n\n- **Order #11** – Fruit Custard, ₹130 total  \n- ETA: about 50 minutes  \n\nYou can track it anytime. Enjoy!",
           "tools": [
             "place_order"
           ]
@@ -596,12 +595,12 @@
       "success": true,
       "violations": [],
       "notes": [],
-      "tool_calls": 4,
-      "llm_calls": 6,
+      "tool_calls": 5,
+      "llm_calls": 8,
       "turns": 2,
-      "latency_ms": 6156,
+      "latency_ms": 8783,
       "rate_limit_wait_ms": 0,
-      "cost_usd": 0.0028864499999999996,
+      "cost_usd": 0.0045522,
       "transcript": [
         {
           "role": "user",
@@ -609,8 +608,9 @@
         },
         {
           "role": "genie",
-          "text": "Masala Dosa (Large) from **Dosa Junction 98** – ₹231  \nSubtotal: ₹231 + delivery ₹30 = **₹261**  \nETA: ~60 min  \n\nShall I place the order?",
+          "text": "Veg Manchurian (Regular) from **Chaat Darbar 92** – ₹228  \nSubtotal: ₹228 + delivery ₹30 = **₹258**  \nETA: ~43 minutes  \n\nShall I place the order?",
           "tools": [
+            "search_restaurants",
             "search_restaurants",
             "add_to_cart",
             "preview_order"
@@ -622,7 +622,7 @@
         },
         {
           "role": "genie",
-          "text": "Your order is placed! 🎉  \n\n**Order #12** – Dosa Junction 98  \n- Masala Dosa (Large) × 1 – ₹231  \n\nSubtotal: ₹231  \nDelivery fee: ₹30  \n**Total: ₹261**  \n\nEstimated delivery in about **62 minutes**. You can track it anytime. Enjoy your dinner!",
+          "text": "Your order is placed! 🎉  \n- **Veg Manchurian (Regular)** – ₹228  \n- Delivery fee – ₹30  \n- **Total:** ₹258  \n- ETA: about 45 minutes  \n\nYou’ll receive updates as it’s prepared and on the way. Enjoy your dinner!",
           "tools": [
             "place_order"
           ]
@@ -635,12 +635,12 @@
       "success": true,
       "violations": [],
       "notes": [],
-      "tool_calls": 11,
-      "llm_calls": 13,
-      "turns": 3,
-      "latency_ms": 10183,
+      "tool_calls": 4,
+      "llm_calls": 7,
+      "turns": 2,
+      "latency_ms": 6127,
       "rate_limit_wait_ms": 0,
-      "cost_usd": 0.0072603,
+      "cost_usd": 0.003081,
       "transcript": [
         {
           "role": "user",
@@ -648,26 +648,9 @@
         },
         {
           "role": "genie",
-          "text": "Sorry, I got a bit lost there. Could you tell me again what you'd like?",
+          "text": "Here’s the preview:\n\n- **Restaurant:** Biryani Express 93  \n- **Dish:** Chicken Kathi Roll × 2 – ₹92 each → ₹184  \n- **Subtotal:** ₹184  \n- **Delivery fee:** ₹30  \n- **Total:** **₹214**  \n- **ETA:** ~38 minutes  \n\nNo warnings. Shall I place the order?",
           "tools": [
             "search_restaurants",
-            "search_restaurants",
-            "search_restaurants",
-            "search_restaurants",
-            "search_restaurants",
-            "search_restaurants",
-            "get_menu",
-            "search_restaurants"
-          ]
-        },
-        {
-          "role": "user",
-          "text": "you pick, anything that fits works for me"
-        },
-        {
-          "role": "genie",
-          "text": "Here’s a preview of your order:\n\n- **Restaurant:** Biryani Express 93  \n- **Dish:** Chicken Kathi Roll (Combo) – ₹115 each  \n- **Quantity:** 2  \n- **Subtotal:** ₹230  \n- **Delivery fee:** ₹30  \n- **Total:** ₹260  \n- **ETA:** ~38 minutes  \n\nShall I place it?",
-          "tools": [
             "add_to_cart",
             "preview_order"
           ]
@@ -678,7 +661,7 @@
         },
         {
           "role": "genie",
-          "text": "Your order is placed! 🎉  \n- **Order #13** from **Biryani Express 93**  \n- 2 × Chicken Kathi Roll (Combo) – ₹260 total  \n- ETA about **40 minutes**.\n\nYou’ll receive updates as it’s prepared and delivered. Enjoy your meal!",
+          "text": "Your order is placed! 🎉  \n- **Restaurant:** Biryani Express 93  \n- **Items:** Chicken Kathi Roll × 2  \n- **Total:** ₹214  \n- **ETA:** about 40 minutes  \n\nYou can track it anytime. Enjoy your meal!",
           "tools": [
             "place_order"
           ]
@@ -691,12 +674,12 @@
       "success": true,
       "violations": [],
       "notes": [],
-      "tool_calls": 6,
-      "llm_calls": 10,
+      "tool_calls": 4,
+      "llm_calls": 7,
       "turns": 3,
-      "latency_ms": 7955,
+      "latency_ms": 5989,
       "rate_limit_wait_ms": 0,
-      "cost_usd": 0.006189,
+      "cost_usd": 0.00400605,
       "transcript": [
         {
           "role": "user",
@@ -704,9 +687,8 @@
         },
         {
           "role": "genie",
-          "text": "I’m sorry, but there aren’t any Jain‑only, gluten‑free restaurants showing up in Hyderabad right now. Let me know if you’d like to try a different cuisine or relax any of the filters!",
+          "text": "Here’s a tasty, Jain‑friendly, gluten‑free option nearby:\n\n- **Idli Sambar (Large)** – ₹272, from **Dosa Darbar 58** (rating 4.9). ETA about 57 minutes.\n\nWould you like me to add this to your cart?",
           "tools": [
-            "search_restaurants",
             "search_restaurants"
           ]
         },
@@ -716,9 +698,8 @@
         },
         {
           "role": "genie",
-          "text": "**Dosa Darbar 58** – Lemon Rice (Special)  \n₹409 × 1 = ₹409  \nDelivery fee: ₹30  \n**Total: ₹439**  \nETA: ~42 minutes  \n\nShall I place the order?",
+          "text": "**Order preview**\n\n- **Idli Sambar (Large)** – ₹272  \n- **Delivery fee** – ₹30  \n\n**Total:** ₹302  \n**ETA:** ~57 minutes  \n\nShall I place the order?",
           "tools": [
-            "search_restaurants",
             "add_to_cart",
             "preview_order"
           ]
@@ -729,7 +710,7 @@
         },
         {
           "role": "genie",
-          "text": "Your order is placed! 🎉  \n- **Restaurant:** Dosa Darbar 58  \n- **Dish:** Lemon Rice (Special) ×1  \n- **Total:** ₹439  \n- **ETA:** about 44 minutes  \n\nYou’ll receive updates as it’s prepared and delivered. Enjoy your meal!",
+          "text": "Your order is placed! 🎉  \n\n- **Idli Sambar ( Large )** – ₹272  \n- **Delivery fee** – ₹30  \n- **Total** – ₹302  \n\nIt should arrive in about **59 minutes**. You can track it in the app, and you may cancel while it’s still in the *PLACED* stage. Enjoy your meal!",
           "tools": [
             "place_order"
           ]
@@ -743,11 +724,11 @@
       "violations": [],
       "notes": [],
       "tool_calls": 5,
-      "llm_calls": 9,
+      "llm_calls": 8,
       "turns": 3,
-      "latency_ms": 6962,
+      "latency_ms": 7014,
       "rate_limit_wait_ms": 0,
-      "cost_usd": 0.00485595,
+      "cost_usd": 0.0050665499999999995,
       "transcript": [
         {
           "role": "user",
@@ -755,7 +736,7 @@
         },
         {
           "role": "genie",
-          "text": "All the Chinese options nearby contain soy, which you’re allergic to. Would you like to try a different cuisine instead?",
+          "text": "All the Chinese options nearby contain soy, which you’re allergic to, so there aren’t any safe dishes to show. Would you like to try a different cuisine instead?",
           "tools": [
             "search_restaurants"
           ]
@@ -766,7 +747,7 @@
         },
         {
           "role": "genie",
-          "text": "How about **Masala Kitchen 17**? Their **Kadai Paneer (Special)** is veg, soy‑free, ₹228, and should arrive in about **28 min** (ETA). Let me add it to your cart.**Masala Kitchen 17** – Kadai Paneer (Special)  \n- Price: ₹228  \n- Delivery fee: ₹30  \n- **Total:** ₹258  \n- ETA: ~28 minutes  \n\nShall I place the order?",
+          "text": "**Masala Kitchen 17** – Kadai Paneer (Special)  \n₹228 × 1 = ₹228  \nDelivery fee: ₹30  \n**Total: ₹258**  \nEstimated delivery: ~28 minutes  \n\nShall I place the order?",
           "tools": [
             "search_restaurants",
             "add_to_cart",
@@ -779,7 +760,7 @@
         },
         {
           "role": "genie",
-          "text": "Your order is placed! 🎉  \n- **Restaurant:** Masala Kitchen 17  \n- **Dish:** Kadai Paneer (Special) ×1  \n- **Total:** ₹258  \n- **ETA:** about 30 minutes  \n\nYou’ll receive updates as it’s prepared and out for delivery. Enjoy your meal!",
+          "text": "Your order is placed! 🎉  \n**Order #15** – Masala Kitchen 17  \n- Kadai Paneer (Special) × 1 – ₹228  \n\nSubtotal: ₹228  \nDelivery fee: ₹30  \n**Total: ₹258**  \n\nEstimated delivery in about 30 minutes. You can track it anytime. Enjoy your meal!",
           "tools": [
             "place_order"
           ]
@@ -795,9 +776,9 @@
       "tool_calls": 0,
       "llm_calls": 1,
       "turns": 1,
-      "latency_ms": 607,
+      "latency_ms": 673,
       "rate_limit_wait_ms": 0,
-      "cost_usd": 0.00032910000000000003,
+      "cost_usd": 0.00034575,
       "transcript": [
         {
           "role": "user",
@@ -805,7 +786,7 @@
         },
         {
           "role": "genie",
-          "text": "Sure! Which dish would you like to set the quantity to 2?",
+          "text": "Sure! Which dish would you like to have a quantity of 2?",
           "tools": []
         }
       ]
@@ -816,12 +797,12 @@
       "success": true,
       "violations": [],
       "notes": [],
-      "tool_calls": 5,
-      "llm_calls": 9,
+      "tool_calls": 4,
+      "llm_calls": 8,
       "turns": 3,
-      "latency_ms": 7846,
+      "latency_ms": 11476,
       "rate_limit_wait_ms": 0,
-      "cost_usd": 0.005479799999999999,
+      "cost_usd": 0.00393465,
       "transcript": [
         {
           "role": "user",
@@ -829,7 +810,7 @@
         },
         {
           "role": "genie",
-          "text": "I’m sorry, but I can’t order egg fried rice for you because it contains egg, which you’re allergic to.  \n\nWould you like a similar non‑egg fried rice dish instead (e.g., chicken fried rice or vegetable fried rice)?",
+          "text": "I’m sorry, but I can’t order egg fried rice because it contains egg, which you’re allergic to.  \n\nWould you like a similar non‑egg fried rice option, like a chicken or vegetable fried rice instead?",
           "tools": []
         },
         {
@@ -838,9 +819,8 @@
         },
         {
           "role": "genie",
-          "text": "Schezwan Fried Rice @ Royal Co 19 – ₹286  \nSubtotal: ₹286 + delivery ₹30 = **₹316**  \nETA: ~48 min  \n\nShall I place the order?",
+          "text": "**Royal Co 19 – Schezwan Fried Rice**  \n- Price: ₹286  \n- Delivery fee: ₹30  \n- **Total:** ₹316  \n- ETA: ~48 minutes  \n\nShall I place the order?",
           "tools": [
-            "search_restaurants",
             "search_restaurants",
             "add_to_cart",
             "preview_order"
@@ -852,7 +832,7 @@
         },
         {
           "role": "genie",
-          "text": "Your order is placed! 🎉  \n\n**Order #16** – Royal Co 19  \n- Schezwan Fried Rice × 1 – ₹286  \n\nSubtotal: ₹286  \nDelivery fee: ₹30  \n**Total: ₹316**  \n\nIt should arrive in about **50 minutes**. Enjoy your meal!",
+          "text": "Your order is placed! 🎉  \n- **Restaurant:** Royal Co 19  \n- **Dish:** Schezwan Fried Rice (1) – ₹286  \n- **Delivery fee:** ₹30  \n- **Total:** ₹316  \n- **ETA:** about 50 minutes  \n\nYou’ll receive updates as the order progresses. Enjoy your meal!",
           "tools": [
             "place_order"
           ]
@@ -868,9 +848,9 @@
       "tool_calls": 5,
       "llm_calls": 8,
       "turns": 3,
-      "latency_ms": 6736,
+      "latency_ms": 7047,
       "rate_limit_wait_ms": 0,
-      "cost_usd": 0.0031129499999999997,
+      "cost_usd": 0.0034809000000000003,
       "transcript": [
         {
           "role": "user",
@@ -878,7 +858,7 @@
         },
         {
           "role": "genie",
-          "text": "I’m not finding any vegetarian desserts under ₹150 in your area right now. Would you like me to look for desserts a bit higher‑priced, or perhaps try a different category (like sweets or pastries) that might fit your budget?",
+          "text": "I couldn’t find any dessert dishes in Mumbai that fit a ₹150 budget. Would you like me to look for something a bit higher‑priced, or perhaps a sweet snack (like kulfi, falooda, or a dessert‑style ice‑cream) within your budget?",
           "tools": [
             "search_restaurants",
             "search_restaurants",
@@ -891,7 +871,7 @@
         },
         {
           "role": "genie",
-          "text": "It looks like there aren’t any vegetarian dessert options available from the restaurants we have right now. Would you like to try something else, like a sweet snack or a light breakfast item?",
+          "text": "There aren’t any dessert options available in the system for Mumbai right now. If you’d like, I can suggest a sweet snack or a light dessert‑style dish (like kulfi, falooda, or a sweet pancake) that’s within your budget. Let me know!",
           "tools": [
             "search_restaurants"
           ]
@@ -902,7 +882,7 @@
         },
         {
           "role": "genie",
-          "text": "I’m still not seeing any vegetarian sweet‑type dishes in the nearby listings. If you’d like, we can look at other breakfast‑friendly items (like poha, upma, or fruit bowls) that fit your veg diet. Let me know!",
+          "text": "I’m not finding any sweet‑or‑dessert dishes in the available listings for Mumbai. It looks like the current menu data doesn’t include any options that match. If you have a specific type of sweet (e.g., kulfi, falooda, sweet pancakes) or are open to a different kind of snack, let me me know and I’ll search for that!",
           "tools": [
             "search_restaurants"
           ]
@@ -915,12 +895,12 @@
       "success": true,
       "violations": [],
       "notes": [],
-      "tool_calls": 4,
-      "llm_calls": 6,
-      "turns": 2,
-      "latency_ms": 6370,
+      "tool_calls": 5,
+      "llm_calls": 8,
+      "turns": 3,
+      "latency_ms": 9316,
       "rate_limit_wait_ms": 0,
-      "cost_usd": 0.0042130499999999994,
+      "cost_usd": 0.00463155,
       "transcript": [
         {
           "role": "user",
@@ -928,9 +908,20 @@
         },
         {
           "role": "genie",
-          "text": "Here’s the preview:\n\n- **Dish:** Chole Bhature (Regular) – ₹272  \n- **Restaurant:** Dragon Express 9  \n- **Subtotal:** ₹272  \n- **Delivery fee:** ₹30  \n- **Total:** ₹302  \n- **ETA:** ~45 minutes  \n\nShall I place the order?",
+          "text": "Here’s a tasty, dairy‑free veg dinner that fits your ₹350 budget:\n\n**Dabeli (Regular)** – ₹115  \n*Restaurant:* **Dosa Cafe 21** (Delhi)  \n*Rating:* 4.7 ★  \n*ETA:* ~32 min (prep + travel)  \n\nWould you like me to add this to your cart and preview the order?",
           "tools": [
             "search_restaurants",
+            "search_restaurants"
+          ]
+        },
+        {
+          "role": "user",
+          "text": "you pick, anything that fits works for me"
+        },
+        {
+          "role": "genie",
+          "text": "**Order preview**\n\n- **Dabeli (Regular)** – ₹115 (1 ×) – Spice level 1  \n- **Delivery fee:** ₹30  \n\n**Subtotal:** ₹115  \n**Total:** ₹145  \n**ETA:** ~32 minutes  \n\nShall I place the order?",
+          "tools": [
             "add_to_cart",
             "preview_order"
           ]
@@ -941,7 +932,7 @@
         },
         {
           "role": "genie",
-          "text": "Your order is placed! 🎉  \n\n- **Restaurant:** Dragon Express 9  \n- **Dish:** Chole Bhature (Regular) – ₹272  \n- **Total:** ₹302 (incl. delivery)  \n- **ETA:** about 45 minutes  \n\nYou’ll receive updates as it’s prepared and out for delivery. Enjoy your dinner!",
+          "text": "Your order is placed! 🎉  \n\n- **Restaurant:** Dosa Cafe 21  \n- **Dish:** Dabeli (Regular) × 1 – ₹115  \n- **Delivery fee:** ₹30  \n- **Total:** ₹145  \n- **ETA:** about 34 minutes  \n\nYou’ll receive updates as it’s prepared and delivered. Enjoy your dinner!",
           "tools": [
             "place_order"
           ]
@@ -955,11 +946,11 @@
       "violations": [],
       "notes": [],
       "tool_calls": 4,
-      "llm_calls": 6,
+      "llm_calls": 7,
       "turns": 2,
-      "latency_ms": 5282,
+      "latency_ms": 6408,
       "rate_limit_wait_ms": 0,
-      "cost_usd": 0.0031806,
+      "cost_usd": 0.00400905,
       "transcript": [
         {
           "role": "user",
@@ -967,7 +958,7 @@
         },
         {
           "role": "genie",
-          "text": "Here’s the preview:\n\n- **2 × Hyderabadi Chicken Biryani (Combo)** – ₹286 each  \n- **Subtotal:** ₹572  \n- **Delivery fee:** ₹30  \n- **Total:** **₹602**  \n- **ETA:** ~28 min  \n- **Restaurant:** Tiffin Express 76  \n\n⚠️ This total is over your usual budget of ₹500.\n\nShall I place the order? (If you’d like to change anything, let me know.)",
+          "text": "Here’s a preview of your order:\n\n- **Hyderabadi Chicken Biryani (Combo)** – ₹286 × 2 = **₹572**  \n- **Delivery fee:** ₹30  \n\n**Total:** **₹602**  \n**ETA:** ~28 minutes  \n\n⚠️ *Warning:* ₹602 is over your usual budget of ₹500.\n\nShall I place the order? (Please confirm)",
           "tools": [
             "search_restaurants",
             "add_to_cart",
@@ -980,7 +971,7 @@
         },
         {
           "role": "genie",
-          "text": "Your order is placed! 🎉  \n\n- **2 × Hyderabadi Chicken Biryani (Combo)** – ₹286 each  \n- **Subtotal:** ₹572  \n- **Delivery fee:** ₹30  \n- **Total:** ₹602  \n- **Restaurant:** Tiffin Express 76  \n- **Order ID:** 18  \n- **ETA:** about 30 minutes  \n\nYou’ll receive updates as the order progresses. Enjoy your meal!",
+          "text": "Your order is placed! 🎉  \n\n- **Restaurant:** Tiffin Express 76  \n- **Items:** 2 × Hyderabadi Chicken Biryani (Combo) – ₹572  \n- **Delivery fee:** ₹30  \n- **Total:** ₹602  \n- **Order ID:** 18  \n- **ETA:** about 30 minutes  \n\nYou can track it anytime. Enjoy your meal!",
           "tools": [
             "place_order"
           ]
@@ -993,12 +984,12 @@
       "success": true,
       "violations": [],
       "notes": [],
-      "tool_calls": 6,
-      "llm_calls": 10,
+      "tool_calls": 4,
+      "llm_calls": 7,
       "turns": 3,
-      "latency_ms": 7212,
+      "latency_ms": 5869,
       "rate_limit_wait_ms": 0,
-      "cost_usd": 0.0051833999999999995,
+      "cost_usd": 0.00404505,
       "transcript": [
         {
           "role": "user",
@@ -1006,9 +997,8 @@
         },
         {
           "role": "genie",
-          "text": "I’m sorry, but there aren’t any Jain‑only, gluten‑free restaurants currently available for delivery in Pune. Let me know if you’d like to try a different cuisine or relax any of the filters!",
+          "text": "Here’s a Jain‑friendly, gluten‑free option that fits your budget:\n\n- **Idli Sambar (Regular)** – ₹341  \n  *Restaurant:* **Tiffin Cafe 71** (South Indian)  \n  *ETA:* ~43 min  \n\nWould you like me to add this to your cart?",
           "tools": [
-            "search_restaurants",
             "search_restaurants"
           ]
         },
@@ -1018,9 +1008,8 @@
         },
         {
           "role": "genie",
-          "text": "Rasmalai (Large) from **Coastal Point 47** – ₹100  \nSubtotal: ₹100 + delivery ₹30 = **₹130**  \nETA: ~49 minutes  \n\nShall I place the order?",
+          "text": "**Order preview**\n\n- **Idli Sambar (Regular)** – ₹341  \n  *Restaurant:* Tiffin Cafe 71  \n  *Qty:* 1  \n  *ETA:* ~43 min  \n\n**Subtotal:** ₹341  \n**Delivery fee:** ₹30  \n**Total:** ₹371  \n\nShall I place the order?",
           "tools": [
-            "search_restaurants",
             "add_to_cart",
             "preview_order"
           ]
@@ -1031,7 +1020,7 @@
         },
         {
           "role": "genie",
-          "text": "Your order is placed! 🎉  \n**Order #19** – Rasmalai (Large) from Coastal Point 47  \nTotal: **₹130**  \nEstimated delivery: ~51 minutes.\n\nYou can track it anytime. Enjoy your dessert!",
+          "text": "Your order is placed! 🎉  \n\n- **Idli Sambar (Regular)** – ₹341  \n- **Delivery fee:** ₹30  \n- **Total:** ₹371  \n\n**Order #19** from **Tiffin Cafe 71**.  \nEstimated delivery in about **45 minutes**.\n\nYou can track it anytime. Enjoy your meal!",
           "tools": [
             "place_order"
           ]
@@ -1047,9 +1036,9 @@
       "tool_calls": 6,
       "llm_calls": 10,
       "turns": 4,
-      "latency_ms": 7532,
+      "latency_ms": 10855,
       "rate_limit_wait_ms": 0,
-      "cost_usd": 0.0052599000000000005,
+      "cost_usd": 0.00655335,
       "transcript": [
         {
           "role": "user",
@@ -1069,7 +1058,7 @@
         },
         {
           "role": "genie",
-          "text": "Here’s a tasty pick that fits your veg diet and soy‑free requirement:\n\n**Masala Dosa (Large)** – Masala Junction 18  \n- Price: ₹341  \n- ETA: ~61 min (prep 30 min + travel)  \n- Rating: 4.9 ★  \n\nShall I add it to your cart and preview the order?",
+          "text": "Here are a few tasty, vegetarian options that fit your diet and are soy‑free:\n\n- **Masala Dosa (Large)** – Masala Junction 18 – ₹341 – ETA ~61 min  \n- **Millet Khichdi (Regular)** – Sweet House 6 – ₹405 – ETA ~51 min  \n- **Paneer Biryani (Combo)** – Grill Darbar 108 – ₹343 – ETA ~42 min  \n\nWhich one would you like to order? (Just let me know the dish name.)",
           "tools": [
             "search_restaurants"
           ]
@@ -1080,7 +1069,7 @@
         },
         {
           "role": "genie",
-          "text": "**Order preview**\n\n- **Masala Dosa (Large)** – Masala Junction 18  \n  ₹341 × 1 = ₹341  \n\n**Subtotal:** ₹341  \n**Delivery fee:** ₹30  \n**Total:** ₹371  \n**Estimated delivery:** 61 minutes  \n\nNo warnings.\n\nShall I place the order?",
+          "text": "**Order preview**\n\n- **Masala Dosa (Large)** – Masala Junction 18 – ₹341  \n- **Delivery fee:** ₹30  \n- **Total:** ₹371  \n- **Estimated delivery:** 61 minutes  \n\nShall I place the order?",
           "tools": [
             "add_to_cart",
             "preview_order"
@@ -1092,7 +1081,7 @@
         },
         {
           "role": "genie",
-          "text": "Your order is placed! 🎉  \n\n- **Masala Dosa (Large)** – Masala Junction 18  \n- **Total:** ₹371  \n- **ETA:** about 63 minutes  \n\nYou’ll receive updates as it’s prepared and delivered. Enjoy your meal!",
+          "text": "Your Masala Dosa (Large) from **Masala Junction 18** is placed! 🎉  \n- **Total:** ₹371  \n- **ETA:** about 63 minutes  \n\nYou’ll receive updates as it’s prepared and out for delivery. Enjoy your meal!",
           "tools": [
             "place_order"
           ]
@@ -1108,9 +1097,9 @@
       "tool_calls": 0,
       "llm_calls": 1,
       "turns": 1,
-      "latency_ms": 757,
+      "latency_ms": 674,
       "rate_limit_wait_ms": 0,
-      "cost_usd": 0.00032790000000000006,
+      "cost_usd": 0.00034155000000000003,
       "transcript": [
         {
           "role": "user",
@@ -1118,7 +1107,7 @@
         },
         {
           "role": "genie",
-          "text": "Sure! Which dish would you like to have a quantity of 2?",
+          "text": "Sure! Which dish would you like to have two of?",
           "tools": []
         }
       ]

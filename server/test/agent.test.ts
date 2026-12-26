@@ -10,7 +10,7 @@ import type { AddressInfo } from "node:net";
 const { seedIfEmpty } = await import("../src/seed.js");
 const { createUser } = await import("../src/auth.js");
 const { getSession, runTurn, isAffirmative, statedPriceCap, asksToOrder } = await import("../src/agent/genie.js");
-const { getMenu } = await import("../src/services/catalog.js");
+const { getMenu, searchRestaurants } = await import("../src/services/catalog.js");
 const { addToCart } = await import("../src/services/cart.js");
 const { startGroup, addGroupItem } = await import("../src/services/groups.js");
 const { systemPrompt } = await import("../src/agent/prompt.js");
@@ -265,6 +265,29 @@ test("in a group order, the host's own price limit ignores friends' dishes", asy
   script = [{ tool: ["place_order", { confirmation_id: s.pending!.id }] }, { text: "Placed" }];
   await turn(host, s, "yes");
   assert.equal(ordersOf(host.id), 1);
+});
+
+test("a meal word as cuisine is ignored with a note instead of returning nothing", () => {
+  const u = newUser({ diet: "veg" });
+  const r = searchRestaurants(u, { cuisine: "Breakfast", query: "idli" } as any);
+  assert.ok(r.count > 0);
+  assert.match((r as any).note, /no restaurant .* "Breakfast"/i);
+  assert.equal((searchRestaurants(u, { cuisine: "South Indian" } as any) as any).note, undefined);
+});
+
+test("a new chat with a leftover cart starts fresh, unless the user says add", async () => {
+  const pick = db.prepare("SELECT id FROM dishes WHERE restaurant_id = 'R001' ORDER BY price LIMIT 2").all() as { id: string }[];
+  const u = newUser();
+  addToCart(u, pick[0].id, 1);
+  script = [{ tool: ["add_to_cart", { dish_id: pick[1].id, quantity: 1 }] }, { text: "Added" }];
+  await turn(u, getSession(u.id), "get me something else");
+  assert.deepEqual(getCart(u).items.map((i: any) => i.dish_id), [pick[1].id]);
+
+  const v = newUser();
+  addToCart(v, pick[0].id, 1);
+  script = [{ tool: ["add_to_cart", { dish_id: pick[1].id, quantity: 1 }] }, { text: "Added" }];
+  await turn(v, getSession(v.id), "also add a side");
+  assert.equal(getCart(v).items.length, 2);
 });
 
 test("editing the cart after a preview needs a new preview", async () => {

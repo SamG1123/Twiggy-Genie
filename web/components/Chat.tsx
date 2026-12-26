@@ -92,8 +92,14 @@ export default function Chat({ token, me, onProfile, onLogout }: Props) {
     setMsgs((m) => [...m, { id: uid(), role: "user", text, tools: [] }, { id: uid(), role: "assistant", text: "", tools: [], streaming: true }]);
     let finalText = "";
     let sawOrder = false;
+    let sawPreview = false;
+    let failed = false;
     let lastEvent = Date.now();
-    const sentAt = Date.now();
+    // newest order id before this message, so the "did it go through?" check below can only ever pick up
+    // an order this message made (not one from a chat a minute ago, and no client clock involved)
+    const latestBefore = api<Order[]>("/api/orders", token)
+      .then((os) => os.reduce((max, o) => Math.max(max, o.order_id), 0))
+      .catch(() => null);
     const watch = setInterval(() => {
       if (Date.now() - lastEvent > 15_000) patchLast((m) => (m.slow ? m : { ...m, slow: true }));
     }, 3000);
@@ -125,6 +131,7 @@ export default function Chat({ token, me, onProfile, onLogout }: Props) {
             setCart(e.cart);
             break;
           case "preview":
+            sawPreview = true;
             patchLast((m) => ({ ...m, preview: e.preview }));
             break;
           case "order":
@@ -133,19 +140,24 @@ export default function Chat({ token, me, onProfile, onLogout }: Props) {
             patchLast((m) => ({ ...m, orderId: e.order.order_id, preview: undefined }));
             break;
           case "error":
+            failed = true;
             patchLast((m) => ({ ...m, error: e.message }));
             break;
         }
       });
     } catch (e: any) {
+      failed = true;
       patchLast((m) => ({ ...m, error: e.message || "Connection lost" }));
     } finally {
       clearInterval(watch);
-      // if the reply broke off, check whether an order went through anyway, so nobody orders twice
-      if (!sawOrder) {
+      // the stream can also just end with nothing useful in it
+      if (!finalText && !sawPreview && !sawOrder) failed = true;
+      // only when the reply broke off: check whether this message placed an order anyway, so nobody orders twice
+      if (failed && !sawOrder) {
         try {
-          const recent = await api<Order[]>("/api/orders", token);
-          const o = recent.find((x) => x.placed_at && Date.parse(x.placed_at) >= sentAt - 5000);
+          const before = await latestBefore;
+          const recent = before == null ? [] : await api<Order[]>("/api/orders", token);
+          const o = recent.find((x) => x.order_id > before!);
           if (o) {
             setOrders((prev) => ({ ...prev, [o.order_id]: o }));
             patchLast((m) => ({
@@ -160,6 +172,8 @@ export default function Chat({ token, me, onProfile, onLogout }: Props) {
           /* best effort */
         }
       }
+      // whatever happened, show the cart as it really is now
+      api<Cart>("/api/cart", token).then(setCart).catch(() => {});
       patchLast((m) => ({ ...m, streaming: false, slow: false }));
       setBusy(false);
       if (finalText) voice.speak(finalText);
@@ -170,6 +184,8 @@ export default function Chat({ token, me, onProfile, onLogout }: Props) {
     try {
       const o = await api<Order>(`/api/orders/${id}/cancel`, token, { method: "POST" });
       setOrders((prev) => ({ ...prev, [id]: o }));
+      // re-read it in a moment in case a status update from just before the cancel landed after it
+      setTimeout(() => api<Order>(`/api/orders/${id}`, token).then((x) => setOrders((prev) => ({ ...prev, [id]: x }))).catch(() => {}), 1500);
     } catch (e: any) {
       alert(e.message);
     }

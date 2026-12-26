@@ -114,6 +114,7 @@ export function buildMcpServer(user: User) {
         hidden_for_profile: z
           .object({ count: z.number(), reasons: z.array(z.string()) })
           .describe("Dishes that matched the search but were left out because of the user's diet or allergens"),
+        note: z.string().optional().describe("Set when a filter couldn't apply, e.g. an unknown cuisine"),
       },
       annotations: { readOnlyHint: true },
     },
