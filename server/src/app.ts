@@ -14,6 +14,17 @@ export function createApp() {
     res.json({ ok: true });
   });
 
+  // people keep opening the api url in a browser, point them at the actual app
+  app.get("/", (_req, res) => {
+    res.json({
+      name: "twiggy api",
+      web: process.env.WEB_URL || "https://twiggy-genie-sigma-seven.vercel.app",
+      mcp: "/mcp",
+      health: "/health",
+      test_token: "POST /api/eval/token",
+    });
+  });
+
   app.use("/api", chat);
   app.use("/api", api);
 
