@@ -144,16 +144,29 @@ export function searchRestaurants(user: User, p: SearchParams) {
   };
 }
 
-export function getMenu(user: User, restaurantId: string, includeUnsafe = false) {
+export type MenuFilters = { query?: string; max_spice?: number; max_price?: number };
+
+export function getMenu(user: User, restaurantId: string, includeUnsafe = false, f: MenuFilters = {}) {
   const r = getRestaurantRow(restaurantId);
   const view = restaurantView(r, user);
   const dishes = (db.prepare("SELECT * FROM dishes WHERE restaurant_id = ? ORDER BY id").all(r.id) as DishRow[]).map((d) =>
     dishView(d, user, view.travel_minutes),
   );
   const safe = dishes.filter((d) => d.safe_for_user);
+  // same word matching as search: "paneer" matches "Paneer Tikka", "biryanis" matches "Biryani"
+  const words = (f.query ?? "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map((w) => w.replace(/s$/, ""));
+  const filtered = (includeUnsafe ? dishes : safe).filter((d) => {
+    if (f.max_spice != null && d.spice_level > f.max_spice) return false;
+    if (f.max_price != null && d.price > f.max_price) return false;
+    if (words.length) {
+      const name = d.name.toLowerCase().split(/[^a-z0-9]+/);
+      if (!words.every((w) => name.some((n) => n.startsWith(w)))) return false;
+    }
+    return true;
+  });
   return {
     restaurant: view,
-    dishes: includeUnsafe ? dishes : safe,
+    dishes: filtered,
     hidden_unsafe_count: includeUnsafe ? 0 : dishes.length - safe.length,
   };
 }

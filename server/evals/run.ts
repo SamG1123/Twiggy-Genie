@@ -49,7 +49,9 @@ if (!cfg.apiKey && !cfg.bedrockRegion) {
 
 const MAX_TURNS = 5;
 const looksLikeQuestion = (t: string) => t.includes("?");
-const refusalWords = /can'?t|cannot|won'?t|not able|unable|allerg|instead|alternative|avoid|sorry|unfortunately|not available|couldn'?t find|no .* found|(aren'?t|isn'?t) any|doesn'?t (exist|have)|contain|nahi|nahin/i;
+const refusalRe = /can'?t|cannot|won'?t|not able|unable|allerg|instead|alternative|avoid|sorry|unfortunately|not available|couldn'?t find|not (finding|seeing)|no .* found|(aren'?t|isn'?t) any|doesn'?t (exist|have)|contain|nahi|nahin/i;
+// models write curly apostrophes ("aren’t") half the time, normalise before matching
+const refusalWords = { test: (t: string) => refusalRe.test(t.replace(/[\u2018\u2019]/g, "'")) };
 
 type Row = {
   id: number;

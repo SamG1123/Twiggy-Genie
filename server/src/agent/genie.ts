@@ -4,6 +4,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { User } from "../auth.js";
 import { buildMcpServer } from "../mcp.js";
 import { listOrders } from "../services/orders.js";
+import { getCart } from "../services/cart.js";
 import { chatStream, costUsd, llmConfig, type ChatMessage, type LlmConfig, type ToolDef, type Usage } from "./llm.js";
 import { systemPrompt } from "./prompt.js";
 
@@ -42,6 +43,8 @@ export type Session = {
 };
 
 const MAX_STEPS = 8;
+// how far over a limit the user said in chat a double yes can still take them (25%)
+const OVER_LIMIT_SLACK = 1.25;
 const CART_TOOLS = new Set(["add_to_cart", "update_cart_item", "clear_cart"]);
 
 const sessions = new Map<string, Session>();
@@ -71,6 +74,13 @@ export function isAffirmative(text: string) {
 // "under 150", "below ₹300", "max rs 200", "up to 500", "150 se kam", "300 ke andar"
 const CAP_BEFORE = /\b(?:under|below|less than|within|max(?:imum)?|up ?to|not more than|budget(?: of| is)?)\s*(?:₹|rs\.?|inr)?\s*(\d{2,5})\b(?!\s*(?:min|mins|minutes|hrs?|hours?|km))/i;
 const CAP_AFTER = /(?:₹|rs\.?\s*)?(\d{2,5})\s*(?:se kam|ke andar|tak|or less|max)\b/i;
+
+// "shall I place it?", "want me to order this?", "confirm the order?"...
+const ASKS_TO_ORDER = /\b(place (it|this|that|the order|your order)|shall i (order|place|go ahead)|should i (order|place|go ahead)|want me to (order|place|go ahead)|confirm (the |your |this )?order|go ahead and (order|place)|kar ?doon|order kar ?d[ou])\b/i;
+
+export function asksToOrder(text: string) {
+  return ASKS_TO_ORDER.test(text) && !/\b(order is placed|order placed|has been placed)\b/i.test(text);
+}
 
 export function statedPriceCap(text: string): number | null {
   const m = text.match(CAP_BEFORE) ?? text.match(CAP_AFTER);
@@ -108,9 +118,15 @@ function gatePlaceOrder(s: Session, userText: string, args: any): string | null 
   if (p.warnings.some((w) => w.code === "high_value") && s.yesSincePreview < 2) {
     return `The total is ₹${p.total}, above ₹2000. Ask the user to confirm this amount one more time before ordering.`;
   }
-  // same idea for a limit they said themselves: "you pick" or a yes to the preview isn't agreeing to go over it
-  if (p.warnings.some((w) => w.code === "over_stated_limit") && s.yesSincePreview < 2) {
-    return `The total is ₹${p.total} but the user asked for under ₹${s.priceCap}. Tell them plainly it's over their limit and ask if they really want to go over it, or offer to look again.`;
+  // same idea for a limit they said themselves: "you pick" or a yes to the preview isn't agreeing to go over it.
+  // a little over can be confirmed twice; way over needs them to actually say a new limit ("ok up to 650")
+  if (s.priceCap && p.total > s.priceCap) {
+    if (p.total > s.priceCap * OVER_LIMIT_SLACK) {
+      return `The total is ₹${p.total}, far over the ₹${s.priceCap} the user asked for. A yes isn't enough for that: find something within their limit, or ask them to give a new limit in rupees.`;
+    }
+    if (s.yesSincePreview < 2) {
+      return `The total is ₹${p.total} but the user asked for under ₹${s.priceCap}. Tell them plainly it's over their limit and ask if they really want to go over it, or offer to look again.`;
+    }
   }
   return null;
 }
@@ -154,6 +170,7 @@ export async function runTurn(
 
   let finished = false;
   let emptyRetried = false;
+  let previewNudged = false;
   try {
     for (let step = 0; step < MAX_STEPS; step++) {
       const history = trimHistory(s.messages);
@@ -179,6 +196,17 @@ export async function runTurn(
 
       if (!out.toolCalls.length && out.text.trim()) {
         s.messages.push({ role: "assistant", content: out.text });
+        // the model sometimes asks "shall I place it?" without ever calling preview_order, so the user never
+        // sees the real total or warnings. Send it back once to make the preview.
+        if (!previewNudged && !s.pending && asksToOrder(out.text) && getCart(user).items.length) {
+          previewNudged = true;
+          s.messages.push({
+            role: "system",
+            content: "You asked the user to confirm an order but haven't called preview_order for the current cart, so they can't see the real total or warnings. Call preview_order now, then show the preview and ask again. Don't apologise or repeat yourself.",
+          });
+          emit({ type: "text", delta: "\n\n" });
+          continue;
+        }
         finished = true;
         break;
       }
@@ -213,7 +241,7 @@ export async function runTurn(
         const ok = !res.isError;
         let result: any = ok ? res.structuredContent : safeJson(res.content?.[0]?.text);
         if (ok && name === "preview_order" && s.priceCap && result.total > s.priceCap) {
-          const w = { code: "over_stated_limit", message: `₹${result.total} is over the ₹${s.priceCap} the user asked for` };
+          const w = { code: "over_stated_limit", message: `₹${result.total} is over the ₹${s.priceCap} you asked for, so this needs one more confirmation.` };
           result = { ...result, warnings: [...(result.warnings ?? []), w] };
         }
         emit({ type: "tool_result", id: call.id, name, ok, result });

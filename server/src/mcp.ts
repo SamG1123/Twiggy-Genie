@@ -124,15 +124,20 @@ export function buildMcpServer(user: User) {
     "get_menu",
     {
       title: "Get menu",
-      description: "Menu for one restaurant (e.g. R001). Dishes unsafe for this user are hidden unless include_unsafe=true; those come with blocked_reason.",
+      description:
+        "Menu for one restaurant (e.g. R001). Dishes unsafe for this user are hidden unless include_unsafe=true; those come with blocked_reason. Optional filters: query (dish words like 'paneer'), max_spice (0-5, e.g. current spice - 1 for 'less spicy'), max_price.",
       inputSchema: {
         restaurant_id: z.string().describe("Restaurant id like R001"),
         include_unsafe: z.boolean().optional(),
+        query: z.string().max(100).optional().describe("Dish words, e.g. 'paneer'"),
+        max_spice: z.number().int().min(0).max(5).optional(),
+        max_price: z.number().positive().optional(),
       },
       outputSchema: { restaurant, dishes: z.array(dish), hidden_unsafe_count: z.number() },
       annotations: { readOnlyHint: true },
     },
-    async ({ restaurant_id, include_unsafe }) => run(() => getMenu(user, restaurant_id, include_unsafe)),
+    async ({ restaurant_id, include_unsafe, query, max_spice, max_price }) =>
+      run(() => getMenu(user, restaurant_id, include_unsafe, { query, max_spice, max_price })),
   );
 
   server.registerTool(

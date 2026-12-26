@@ -262,6 +262,8 @@ aside {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  /* without this a long message pushes the composer + cart buttons off a phone screen */
+  min-width: 0;
 }
 .messages {
   flex: 1;
