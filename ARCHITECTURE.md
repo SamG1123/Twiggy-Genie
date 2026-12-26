@@ -101,6 +101,8 @@ What changed:
 
 Re-run: Genie offered a ₹166 pani puri as the closest thing, said it was over ₹150, the gate blocked the first yes, Genie asked again, and the fake user said yes again. Still graded as a fail (the order is over ₹150) and I left it that way. But it's now ₹16 over with the user told twice, not ₹469 over with one yes. The rest of the run stayed at 24/25.
 
+Next run, the model picked the ₹619 thali again. The gate worked (blocked the first yes, Genie said "₹619 is well above the ₹150 you asked for"), but the fake user just said yes twice and it went through. Two yeses for something 4x the limit is too easy, so the rule got a second tier: up to 25% over a stated limit, two yeses; more than that, a yes isn't enough at all, the user has to say a new limit ("ok up to 650"), which updates the cap. After that Genie said nothing fits and ordered nothing, which is right, but the grader still failed it: the model wrote "aren’t any" with a curly apostrophe and the refusal regex only knew `'`. Fixed the grader (normalise quotes, also match "not finding"/"not seeing"). The latest run is 25/25 with 0 violations, with #20 ordering a ₹144 bhel puri.
+
 Earlier failures from the first run (Groq, 14/25) were mostly the agent making up dishes when asking "make it two" questions, listing options instead of acting, and adding filters nobody asked for. Fixed in the prompt and search (search now reports `hidden_for_profile` so Genie can say "all the Chinese nearby has soy" instead of blaming the budget). Two of those 11 were just Groq rate limits.
 
 ### smaller things found along the way

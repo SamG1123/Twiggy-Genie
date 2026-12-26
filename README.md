@@ -148,17 +148,18 @@ Each intent gets a fresh user with that profile, and the request goes through th
 
 ### results
 
-25 intents, gpt-oss-120b, same model in all three runs:
+25 intents, gpt-oss-120b, same model in every run:
 
 | run | task success | constraint violations | avg tool calls | avg latency | cost |
 |---|---|---|---|---|---|
 | [first run](server/evals/results/baseline.md) (Groq free tier) | 14/25 | 0 | - | 55.6s, mostly waiting on rate limits | - |
 | [after agent fixes](server/evals/results/bedrock-before-cap-fix.md) (Bedrock) | 24/25 | 1 | 4.1 | 8.3s | $0.076 |
-| [after price limit fix](server/evals/results/latest.md) (Bedrock) | **24/25** | **1** | 4.3 | **6.6s** | $0.088 ($0.0035 / intent) |
+| [after price limit fix](server/evals/results/bedrock-cap-fix-v1.md) (Bedrock) | 24/25 | 1 | 4.3 | 6.6s | $0.088 |
+| [after tester feedback + grader fix](server/evals/results/latest.md) (Bedrock) | **25/25** | **0** | 4.7 | **6.4s** | $0.104 ($0.0042 / intent) |
 
 Latency is the whole conversation per intent, including the simulated "yes" turns. Cost uses Bedrock's listed $0.15 / $0.60 per 1M tokens.
 
-The one failure left is #20 "a dessert under 150". There's nothing safe under ₹150 for that profile, Genie says so, and then the simulated user keeps saying "you pick" and "yes". Genie offered a ₹166 pani puri and pointed out it's over the limit, the gate blocked the first yes, and Genie asked again ("₹166 is above the ₹150 limit you set, still go ahead?"). The fake user said yes again, so it ordered. I left the grader counting that as a fail, since the order is over what was asked. Before the fix the same intent ordered a ₹619 thali after one yes (see ARCHITECTURE.md).
+#20 "a dessert under 150" is the interesting one and it comes out differently almost every run, so don't read 25/25 as "solved". Across the runs: ordered a ₹619 thali after one yes (before any fix), offered ₹166 and ordered it after two yeses (first price limit fix), offered ₹619 again and got blocked, said three times that nothing fits (grader marked that a fail because of a curly-apostrophe bug, fixed), and in the latest run found a ₹114 bhel puri, ₹144 with delivery. That passes, though a bhel puri is a snack more than a dessert. The full story is in ARCHITECTURE.md.
 
 ## deploy
 
