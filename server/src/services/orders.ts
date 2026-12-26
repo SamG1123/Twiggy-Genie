@@ -88,6 +88,7 @@ export function placeOrder(user: User, confirmationId: string, acknowledgeWarnin
     db.prepare("INSERT INTO order_events (order_id, status, at) VALUES (?, 'PLACED', ?)").run(orderId, now);
     db.prepare("UPDATE order_previews SET used_at = ? WHERE id = ?").run(now, p.id);
     db.prepare("DELETE FROM cart_items WHERE user_id = ?").run(user.id);
+    db.prepare("UPDATE group_orders SET closed_at = ? WHERE host_user_id = ? AND closed_at IS NULL").run(new Date(now).toISOString(), user.id);
 
     return getOrder(user, orderId);
   });

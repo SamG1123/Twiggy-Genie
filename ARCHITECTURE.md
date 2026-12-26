@@ -29,7 +29,8 @@ Everything that changes state goes through `services/*`, and every service call 
 | restaurants, dishes | straight from the dataset, ids kept (R001, D0001). allergens stored as a json array |
 | users | email, scrypt password hash (null for eval users), address, city + lat/lng, diet, allergens, budget |
 | sessions | sha256 of the bearer token, user, expiry. raw tokens are never stored |
-| cart_items | (user, dish) -> quantity. one restaurant per cart |
+| cart_items | (user, dish) -> quantity, plus added_by for a friend's dish in a group order. one restaurant per cart |
+| group_orders | share code, host, restaurant, expires_at, closed_at |
 | order_previews | the confirmation ids: user, hash of the cart, total, warnings, expires_at, used_at |
 | orders, order_items, order_events | order + frozen item prices + status history |
 
@@ -112,6 +113,10 @@ Going through the intents by hand against search found two problems before the a
 Search now tokenizes into words, keeps numbers, matches by word prefix and strips a trailing "s". Turns out there is no Spice House 7 in Bengaluru, which is part of the test: the right answer is "couldn't find it", not ordering from whatever came back.
 
 Another thing I designed for after reading how tool-calling models behave: they often call `preview_order` again right after the user says yes. That makes a new id the user technically never saw, which would block the order and loop forever. The gate now treats a re-preview with an unchanged cart (any cart change clears the pending preview) and the same total as the same preview.
+
+## group orders
+
+Friends' dishes go into the host's own `cart_items` with `added_by` set, instead of a separate group cart. That way nothing about checkout changes: `getCart` checks every row against the profile of whoever added it (friend's diet and allergens for their rows, host's for the rest), and `preview_order` / `place_order` already refuse a cart with issues. The cart hash covers every row, so a friend adding something after a preview invalidates the confirmation id, same as the host editing the cart. Delivery city is the host's, so a friend in another city can't pull in their local restaurant.
 
 ## known limits
 

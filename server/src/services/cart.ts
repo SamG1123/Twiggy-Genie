@@ -1,17 +1,17 @@
 import crypto from "node:crypto";
 import { db, tx } from "../db.js";
 import { AppError } from "../errors.js";
-import type { User } from "../auth.js";
+import { getUser, type User } from "../auth.js";
 import { checkDish, distanceKm, travelMinutes, DELIVERY_FEE, type DishRow } from "../rules.js";
 import { getDishRow, getRestaurantRow } from "./catalog.js";
 
 const MAX_QTY = 50;
 
-type CartRow = DishRow & { quantity: number };
+type CartRow = DishRow & { quantity: number; added_by: number | null };
 
 function cartRows(userId: number): CartRow[] {
   return db
-    .prepare(`SELECT d.*, c.quantity FROM cart_items c JOIN dishes d ON d.id = c.dish_id
+    .prepare(`SELECT d.*, c.quantity, c.added_by FROM cart_items c JOIN dishes d ON d.id = c.dish_id
       WHERE c.user_id = ? ORDER BY c.added_at, d.id`)
     .all(userId) as CartRow[];
 }
@@ -33,9 +33,15 @@ export function getCart(user: User) {
   if (!r.is_open) issues.push(`${r.name} is closed right now`);
 
   const items = rows.map((d) => {
-    const v = checkDish(d, user);
+    // a friend's dish in a group order is checked against the friend's diet/allergens, not the host's
+    const friend = d.added_by && d.added_by !== user.id ? getUser(d.added_by) : null;
+    const v = checkDish(d, friend ?? user);
     if (!v.ok) issues.push(`${d.name}: ${v.reason}`);
-    return { dish_id: d.id, name: d.name, price: d.price, quantity: d.quantity, line_total: d.price * d.quantity, spice_level: d.spice_level, veg_type: d.veg_type };
+    return {
+      dish_id: d.id, name: d.name, price: d.price, quantity: d.quantity, line_total: d.price * d.quantity,
+      spice_level: d.spice_level, veg_type: d.veg_type,
+      added_by: friend ? (friend.name || friend.email.split("@")[0]) : null,
+    };
   });
   const subtotal = items.reduce((s, i) => s + i.line_total, 0);
   const prep = Math.max(...rows.map((d) => d.prep_minutes));
@@ -52,15 +58,15 @@ export function getCart(user: User) {
   };
 }
 
-function assertCanAdd(user: User, d: DishRow) {
+export function assertCanAdd(user: User, d: DishRow, deliveryCity = user.city) {
   const v = checkDish(d, user);
   if (!v.ok) {
     throw new AppError("dish_not_allowed", `Can't add ${d.name}: ${v.reason}`, 422, { dish_id: d.id });
   }
   const r = getRestaurantRow(d.restaurant_id);
   if (!r.is_open) throw new AppError("restaurant_closed", `${r.name} is closed and can't take orders`, 422);
-  if (r.city.toLowerCase() !== user.city.toLowerCase()) {
-    throw new AppError("out_of_area", `${r.name} is in ${r.city}, you're in ${user.city}`, 422);
+  if (r.city.toLowerCase() !== deliveryCity.toLowerCase()) {
+    throw new AppError("out_of_area", `${r.name} is in ${r.city}, the order goes to ${deliveryCity}`, 422);
   }
 }
 
@@ -97,13 +103,17 @@ export function setQuantity(user: User, dishId: string, quantity: number) {
     throw new AppError("bad_quantity", `Quantity must be between 0 and ${MAX_QTY}`);
   }
   const d = getDishRow(dishId);
-  const inCart = db.prepare("SELECT 1 FROM cart_items WHERE user_id = ? AND dish_id = ?").get(user.id, d.id);
+  const inCart = db.prepare("SELECT added_by FROM cart_items WHERE user_id = ? AND dish_id = ?").get(user.id, d.id) as
+    | { added_by: number | null }
+    | undefined;
   if (!inCart) throw new AppError("not_in_cart", `${d.name} isn't in your cart`, 404);
 
   if (quantity === 0) {
     db.prepare("DELETE FROM cart_items WHERE user_id = ? AND dish_id = ?").run(user.id, d.id);
   } else {
-    assertCanAdd(user, d);
+    const friend = inCart.added_by && inCart.added_by !== user.id ? getUser(inCart.added_by) : null;
+    if (friend) assertCanAdd(friend, d, user.city);
+    else assertCanAdd(user, d);
     db.prepare("UPDATE cart_items SET quantity = ? WHERE user_id = ? AND dish_id = ?").run(quantity, user.id, d.id);
   }
   return getCart(user);

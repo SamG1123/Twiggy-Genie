@@ -560,3 +560,41 @@ aside {
   color: var(--accent);
   font-weight: 700;
 }
+
+/* group orders */
+.added-by {
+  margin-left: 6px;
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: var(--line);
+  color: var(--muted);
+}
+.group-box {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.group-link {
+  display: flex;
+  gap: 6px;
+}
+.group-link input {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+}
+.group-page {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 20px 16px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}

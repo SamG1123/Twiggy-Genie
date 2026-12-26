@@ -6,6 +6,7 @@ import { evalTokenInput, loginInput, profileInput, searchQuery, signupInput } fr
 import { getMenu, searchRestaurants } from "../services/catalog.js";
 import { addToCart, clearCart, getCart, setQuantity } from "../services/cart.js";
 import { cancelOrder, getOrder, listOrders, placeOrder, previewOrder } from "../services/orders.js";
+import { addGroupItem, closeGroup, getGroup, removeGroupItem, startGroup } from "../services/groups.js";
 
 const router = Router();
 
@@ -83,6 +84,19 @@ router.patch("/cart/items/:dishId", h((req) => {
 }));
 router.delete("/cart/items/:dishId", h((req) => setQuantity(req.user!, String(req.params.dishId), 0)));
 router.delete("/cart", h((req) => clearCart(req.user!)));
+
+// ---- group orders: host starts one, friends add from the shared link (they need to be logged in) ----
+router.post("/groups", h((req) => {
+  const b = z.object({ restaurant_id: z.string().optional() }).parse(req.body ?? {});
+  return startGroup(req.user!, b.restaurant_id);
+}));
+router.get("/groups/:code", h((req) => getGroup(String(req.params.code), req.user!)));
+router.post("/groups/:code/items", h((req) => {
+  const b = z.object({ dish_id: z.string(), quantity: z.number().int().default(1) }).parse(req.body);
+  return addGroupItem(String(req.params.code), req.user!, b.dish_id, b.quantity);
+}));
+router.delete("/groups/:code/items/:dishId", h((req) => removeGroupItem(String(req.params.code), req.user!, String(req.params.dishId))));
+router.delete("/groups/:code", h((req) => closeGroup(String(req.params.code), req.user!)));
 
 router.post("/orders/preview", h((req) => previewOrder(req.user!)));
 router.post("/orders", h((req) => {

@@ -8,6 +8,7 @@ import { searchInput } from "./schemas.js";
 import { getMenu, searchRestaurants } from "./services/catalog.js";
 import { addToCart, clearCart, getCart, setQuantity } from "./services/cart.js";
 import { cancelOrder, getOrder, placeOrder, previewOrder } from "./services/orders.js";
+import { startGroup } from "./services/groups.js";
 
 // ---- output shapes ----
 
@@ -44,6 +45,8 @@ const restaurant = z.object({
 const cartItem = z.object({
   dish_id: z.string(), name: z.string(), price: z.number(), quantity: z.number(), line_total: z.number(),
   spice_level: z.number(), veg_type: z.string(),
+  // group orders: name of the friend who added it, null if it's the user's own
+  added_by: z.string().nullable().optional(),
 });
 
 const cart = {
@@ -216,6 +219,24 @@ export function buildMcpServer(user: User) {
       annotations: { destructiveHint: false, idempotentHint: false },
     },
     async ({ confirmation_id, acknowledge_warnings }) => run(() => placeOrder(user, confirmation_id, acknowledge_warnings)),
+  );
+
+  server.registerTool(
+    "start_group_order",
+    {
+      title: "Start group order",
+      description:
+        "Get a shareable link so friends can add their own dishes to this user's cart (each friend's dishes are checked against the friend's diet and allergens). Optionally fix the restaurant. Checkout is still preview_order + the user's yes + place_order; if friends add items after a preview, preview again.",
+      inputSchema: { restaurant_id: z.string().optional().describe("Restaurant for the group, if the cart is empty") },
+      outputSchema: {
+        code: z.string(),
+        share_url: z.string(),
+        expires_at: z.string(),
+        restaurant: z.object({ id: z.string(), name: z.string(), is_open: z.boolean() }).nullable(),
+        total: z.number(),
+      },
+    },
+    async ({ restaurant_id }) => run(() => startGroup(user, restaurant_id)),
   );
 
   server.registerTool(
