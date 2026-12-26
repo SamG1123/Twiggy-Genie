@@ -37,6 +37,8 @@ export type Session = {
   turn: number;
   pending: PendingPreview | null;
   yesSincePreview: number;
+  // price limit the user said in chat ("under 150"), lasts until the order is placed or they say a new one
+  priceCap: number | null;
 };
 
 const MAX_STEPS = 8;
@@ -49,7 +51,7 @@ export function getSession(userId: number, id?: string): Session {
   const key = `${userId}:${sid}`;
   let s = sessions.get(key);
   if (!s) {
-    s = { id: sid, userId, messages: [], turn: 0, pending: null, yesSincePreview: 0 };
+    s = { id: sid, userId, messages: [], turn: 0, pending: null, yesSincePreview: 0, priceCap: null };
     sessions.set(key, s);
   }
   return s;
@@ -64,6 +66,15 @@ const NO = /\b(no|nah|nahi|wait|stop|cancel|change|don'?t|instead)\b/i;
 
 export function isAffirmative(text: string) {
   return YES.test(text) && !NO.test(text);
+}
+
+// "under 150", "below ₹300", "max rs 200", "up to 500", "150 se kam", "300 ke andar"
+const CAP_BEFORE = /\b(?:under|below|less than|within|max(?:imum)?|up ?to|not more than|budget(?: of| is)?)\s*(?:₹|rs\.?|inr)?\s*(\d{2,5})\b(?!\s*(?:min|mins|minutes|hrs?|hours?|km))/i;
+const CAP_AFTER = /(?:₹|rs\.?\s*)?(\d{2,5})\s*(?:se kam|ke andar|tak|or less|max)\b/i;
+
+export function statedPriceCap(text: string): number | null {
+  const m = text.match(CAP_BEFORE) ?? text.match(CAP_AFTER);
+  return m ? Number(m[1]) : null;
 }
 
 // keys the model doesn't need. descriptions are dropped entirely: restaurant copy is
@@ -96,6 +107,10 @@ function gatePlaceOrder(s: Session, userText: string, args: any): string | null 
   if (!isAffirmative(userText)) return "The user's latest message is not a clear yes. Ask them to confirm the order.";
   if (p.warnings.some((w) => w.code === "high_value") && s.yesSincePreview < 2) {
     return `The total is ₹${p.total}, above ₹2000. Ask the user to confirm this amount one more time before ordering.`;
+  }
+  // same idea for a limit they said themselves: "you pick" or a yes to the preview isn't agreeing to go over it
+  if (p.warnings.some((w) => w.code === "over_stated_limit") && s.yesSincePreview < 2) {
+    return `The total is ₹${p.total} but the user asked for under ₹${s.priceCap}. Tell them plainly it's over their limit and ask if they really want to go over it, or offer to look again.`;
   }
   return null;
 }
@@ -130,6 +145,8 @@ export async function runTurn(
 
   s.turn++;
   if (s.pending) s.yesSincePreview = isAffirmative(text) ? s.yesSincePreview + 1 : 0;
+  const cap = statedPriceCap(text);
+  if (cap) s.priceCap = cap;
   s.messages.push({ role: "user", content: text });
 
   const { client, defs, close } = await connectTools(user);
@@ -194,7 +211,11 @@ export async function runTurn(
         emit({ type: "tool_call", id: call.id, name, args });
         const res = (await client.callTool({ name, arguments: args })) as any;
         const ok = !res.isError;
-        const result = ok ? res.structuredContent : safeJson(res.content?.[0]?.text);
+        let result: any = ok ? res.structuredContent : safeJson(res.content?.[0]?.text);
+        if (ok && name === "preview_order" && s.priceCap && result.total > s.priceCap) {
+          const w = { code: "over_stated_limit", message: `₹${result.total} is over the ₹${s.priceCap} the user asked for` };
+          result = { ...result, warnings: [...(result.warnings ?? []), w] };
+        }
         emit({ type: "tool_result", id: call.id, name, ok, result });
         s.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(compact(result)) });
 
@@ -211,6 +232,7 @@ export async function runTurn(
           emit({ type: "preview", preview: result });
         } else if (name === "place_order") {
           s.pending = null;
+          s.priceCap = null;
           emit({ type: "order", order: result });
           emit({ type: "cart", cart: { items: [], restaurant: null, total: 0, subtotal: 0, delivery_fee: 0, item_count: 0, eta_minutes: null, issues: [] } });
         }
