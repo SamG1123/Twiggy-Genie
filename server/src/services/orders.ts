@@ -25,10 +25,10 @@ export function previewOrder(user: User) {
 
   const warnings: Warning[] = [];
   if (cart.total > HIGH_VALUE_LIMIT) {
-    warnings.push({ code: "high_value", message: `Total ₹${cart.total} is above ₹${HIGH_VALUE_LIMIT}. Ask the user to confirm this amount explicitly.` });
+    warnings.push({ code: "high_value", message: `₹${cart.total} is over ₹${HIGH_VALUE_LIMIT}, so this needs one more confirmation.` });
   }
   if (cart.total > user.budget) {
-    warnings.push({ code: "over_budget", message: `Total ₹${cart.total} is over the user's budget of ₹${user.budget}.` });
+    warnings.push({ code: "over_budget", message: `₹${cart.total} is over your usual budget of ₹${user.budget}.` });
   }
 
   const id = "cnf_" + crypto.randomBytes(12).toString("hex");

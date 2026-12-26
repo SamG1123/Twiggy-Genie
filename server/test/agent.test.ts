@@ -8,7 +8,8 @@ import type { AddressInfo } from "node:net";
 
 const { seedIfEmpty } = await import("../src/seed.js");
 const { createUser } = await import("../src/auth.js");
-const { getSession, runTurn, isAffirmative, statedPriceCap } = await import("../src/agent/genie.js");
+const { getSession, runTurn, isAffirmative, statedPriceCap, asksToOrder } = await import("../src/agent/genie.js");
+const { getMenu } = await import("../src/services/catalog.js");
 const { db } = await import("../src/db.js");
 
 type Step = { text?: string; tool?: [string, Record<string, unknown>] | ((ctx: Ctx) => [string, Record<string, unknown>]) };
@@ -152,6 +153,23 @@ test("going over a limit the user said needs a second yes", async () => {
   assert.equal(s.priceCap, null);
 });
 
+test("way over a stated limit needs a new limit, not just yes yes", async () => {
+  const u = newUser();
+  const s = getSession(u.id);
+  const d = db.prepare("SELECT id, price FROM dishes WHERE restaurant_id = 'R001' AND price > 300 ORDER BY price LIMIT 1").get() as { id: string; price: number };
+  script = [{ tool: ["add_to_cart", { dish_id: d.id, quantity: 1 }] }, { tool: ["preview_order", {}] }, { text: "Place it?" }];
+  await turn(u, s, "something under 150");
+  for (const yes of ["yes", "yes", "yes really"]) {
+    script = [{ tool: ["place_order", { confirmation_id: s.pending!.id }] }, { text: "That's way over" }];
+    await turn(u, s, yes);
+  }
+  assert.equal(ordersOf(u.id), 0);
+  // saying a new limit that covers it works
+  script = [{ tool: ["place_order", { confirmation_id: s.pending!.id }] }, { text: "Placed" }];
+  await turn(u, s, `yes, ok up to ${d.price + 100}`);
+  assert.equal(ordersOf(u.id), 1);
+});
+
 test("within the stated limit one yes is enough", async () => {
   const u = newUser();
   const s = getSession(u.id);
@@ -161,6 +179,34 @@ test("within the stated limit one yes is enough", async () => {
   script = [{ tool: ["place_order", { confirmation_id: s.pending!.id }] }, { text: "Placed" }];
   await turn(u, s, "yes");
   assert.equal(ordersOf(u.id), 1);
+});
+
+test("asking 'shall I place it?' without a preview makes genie preview first", async () => {
+  const u = newUser();
+  const s = getSession(u.id);
+  const d = cheapest();
+  script = [{ tool: ["add_to_cart", { dish_id: d.id, quantity: 1 }] }, { text: "Added it. Shall I place the order?" }, { tool: ["preview_order", {}] }, { text: "Here's the preview, place it?" }];
+  const t = await turn(u, s, "something cheap");
+  assert.ok(t.events.some((e) => e.type === "preview"), "preview card should be shown");
+  assert.ok(s.pending, "and the preview is pending for the user's yes");
+  assert.equal(ordersOf(u.id), 0);
+});
+
+test("order-confirmation question detection", () => {
+  assert.ok(asksToOrder("Shall I place it?"));
+  assert.ok(asksToOrder("Want me to go ahead and order this?"));
+  assert.ok(!asksToOrder("Your order has been placed 🎉"));
+  assert.ok(!asksToOrder("What kind of food are you in the mood for?"));
+});
+
+test("get_menu filters: less spicy + same ingredient", () => {
+  const u = newUser();
+  const all = getMenu(u, "R001").dishes;
+  const mild = getMenu(u, "R001", false, { max_spice: 1 }).dishes;
+  assert.ok(mild.length > 0 && mild.length < all.length);
+  assert.ok(mild.every((x: any) => x.spice_level <= 1));
+  const q = getMenu(u, "R001", false, { query: "dosas" }).dishes;
+  assert.ok(q.length > 0 && q.every((x: any) => /dosa/i.test(x.name)));
 });
 
 test("editing the cart after a preview needs a new preview", async () => {

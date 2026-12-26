@@ -55,7 +55,10 @@ export function OrderCard({ order, onCancel }: { order: Order; onCancel: () => v
           </div>
         </>
       )}
-      <div className="line total"><span>Paid</span><span>{rupees(order.total)}</span></div>
+      <div className="line total">
+        <span>{order.status === "CANCELLED" ? "Cancelled, not charged" : "Total (pay on delivery)"}</span>
+        <span>{rupees(order.total)}</span>
+      </div>
       {order.can_cancel && (
         <div className="card-actions">
           <button className="ghost" onClick={onCancel}>Cancel order</button>
