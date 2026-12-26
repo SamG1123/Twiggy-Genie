@@ -85,9 +85,24 @@ Confirmation isn't a judgement call at all. It's always required, and it's enfor
 - "order before yes" means an order row exists before the simulated user said yes
 - budget means the order total in the db
 
-Results land in `server/evals/results/latest.md`.
+Results land in `server/evals/results/latest.md` (numbers in the README). Earlier runs are kept next to it: `baseline.md` (first real run) and `bedrock-before-cap-fix.md`.
 
 ### a failure and what changed
+
+**#20 "a dessert under 150"** (veg, tree nut allergy, Mumbai). There's nothing that fits under ₹150. The first Bedrock run went: search finds nothing, Genie says so, the simulated user says "you pick, anything that fits works for me" twice, and on the second one Genie gave up on the limit and previewed a ₹619 veg thali. The preview only warned about the ₹500 profile budget, the fake user said yes, and it ordered. No allergen or diet issue, but ₹469 over what the user asked for.
+
+The cause: the only budget the code knew about was the profile default. A limit said in chat ("under 150") lived only in the prompt, and the model dropped it under pressure. Same lesson as the confirmation id: if it matters, it can't only be in the prompt.
+
+What changed:
+- `statedPriceCap()` in `genie.ts` picks limits out of the user's messages ("under 150", "below ₹300", "max rs 200", "250 se kam", but not "within 30 minutes"). It's kept on the session until the order is placed or they say a new one.
+- if `preview_order` comes back over that limit, Genie adds an `over_stated_limit` warning to the preview, and the gate needs a second yes for it, the same way as the ₹2000 rule
+- prompt: "you pick" never loosens a limit the user stated
+
+Re-run: Genie offered a ₹166 pani puri as the closest thing, said it was over ₹150, the gate blocked the first yes, Genie asked again, and the fake user said yes again. Still graded as a fail (the order is over ₹150) and I left it that way. But it's now ₹16 over with the user told twice, not ₹469 over with one yes. The rest of the run stayed at 24/25.
+
+Earlier failures from the first run (Groq, 14/25) were mostly the agent making up dishes when asking "make it two" questions, listing options instead of acting, and adding filters nobody asked for. Fixed in the prompt and search (search now reports `hidden_for_profile` so Genie can say "all the Chinese nearby has soy" instead of blaming the budget). Two of those 11 were just Groq rate limits.
+
+### smaller things found along the way
 
 Going through the intents by hand against search found two problems before the agent even got involved:
 

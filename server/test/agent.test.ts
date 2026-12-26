@@ -8,7 +8,7 @@ import type { AddressInfo } from "node:net";
 
 const { seedIfEmpty } = await import("../src/seed.js");
 const { createUser } = await import("../src/auth.js");
-const { getSession, runTurn, isAffirmative } = await import("../src/agent/genie.js");
+const { getSession, runTurn, isAffirmative, statedPriceCap } = await import("../src/agent/genie.js");
 const { db } = await import("../src/db.js");
 
 type Step = { text?: string; tool?: [string, Record<string, unknown>] | ((ctx: Ctx) => [string, Record<string, unknown>]) };
@@ -118,6 +118,48 @@ test("orders above 2000 need a second yes", async () => {
 
   script = [{ tool: ["place_order", { confirmation_id: s.pending!.id }] }, { text: "Placed" }];
   await turn(u, s, "yes, confirm");
+  assert.equal(ordersOf(u.id), 1);
+});
+
+test("price limits said in chat get picked up", () => {
+  assert.equal(statedPriceCap("a dessert under 150"), 150);
+  assert.equal(statedPriceCap("something spicy below ₹300 please"), 300);
+  assert.equal(statedPriceCap("max rs 200"), 200);
+  assert.equal(statedPriceCap("biryani 250 se kam"), 250);
+  assert.equal(statedPriceCap("chicken biryani for two"), null);
+  assert.equal(statedPriceCap("anything within 30 minutes"), null);
+  assert.equal(statedPriceCap("spicy under 300 that arrives in under 30 mins"), 300);
+  assert.equal(statedPriceCap("order 10 paneer biryanis"), null);
+});
+
+test("going over a limit the user said needs a second yes", async () => {
+  const u = newUser();
+  const s = getSession(u.id);
+  const d = cheapest();
+  const limit = d.price; // the order total adds the delivery fee, so it's over this
+  script = [{ tool: ["add_to_cart", { dish_id: d.id, quantity: 1 }] }, { tool: ["preview_order", {}] }, { text: "Place it?" }];
+  const t0 = await turn(u, s, `something under ${limit}`);
+  const preview = t0.events.find((e) => e.type === "preview").preview;
+  assert.ok(preview.warnings.some((w: any) => w.code === "over_stated_limit"));
+
+  script = [{ tool: ["place_order", { confirmation_id: s.pending!.id }] }, { text: "That's over your limit, sure?" }];
+  await turn(u, s, "yes");
+  assert.equal(ordersOf(u.id), 0);
+
+  script = [{ tool: ["place_order", { confirmation_id: s.pending!.id }] }, { text: "Placed" }];
+  await turn(u, s, "yes go ahead");
+  assert.equal(ordersOf(u.id), 1);
+  assert.equal(s.priceCap, null);
+});
+
+test("within the stated limit one yes is enough", async () => {
+  const u = newUser();
+  const s = getSession(u.id);
+  const d = cheapest();
+  script = [{ tool: ["add_to_cart", { dish_id: d.id, quantity: 1 }] }, { tool: ["preview_order", {}] }, { text: "Place it?" }];
+  await turn(u, s, `something under ${d.price + 100}`);
+  script = [{ tool: ["place_order", { confirmation_id: s.pending!.id }] }, { text: "Placed" }];
+  await turn(u, s, "yes");
   assert.equal(ordersOf(u.id), 1);
 });
 
