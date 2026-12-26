@@ -92,7 +92,7 @@ These live in `server/src/rules.ts` and run on every write, so they hold whateve
 Lives in `server/src/agent/`. Each chat turn:
 
 1. connects an MCP client to the same MCP server the outside world uses (in-memory transport, bound to the logged in user)
-2. runs a tool-calling loop against any OpenAI-compatible model (Groq by default, max 8 steps)
+2. runs a tool-calling loop against any OpenAI-compatible model (max 8 steps). I run gpt-oss-120b, either on Groq or on Bedrock (`/openai/v1` endpoint, requests signed with normal AWS creds, see `.env.example`)
 3. streams text + tool calls + cart updates to the browser over SSE (`POST /api/chat`)
 
 The confirmation step is in code (`gatePlaceOrder` in `genie.ts`), not just the prompt. `place_order` is blocked unless:
@@ -134,7 +134,7 @@ Results: not run with a real model yet (needs an API key). Once run they go in [
 
 ## deploy
 
-- **api + mcp**: Docker, `render.yaml` included (Render → New → Blueprint → this repo, then set `LLM_API_KEY`). Any Docker host works, it just needs `PORT`.
+- **api + mcp**: Docker, `render.yaml` included (Render → New → Blueprint → this repo, then set `LLM_API_KEY`). Any Docker host works, it just needs `PORT`. For Bedrock set `LLM_BASE_URL`/`LLM_MODEL` like in `.env.example` plus `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION` (an IAM user that can only call bedrock is enough).
 - **web**: Vercel, root directory `web`, env `NEXT_PUBLIC_API_URL=https://<your api host>`.
 
 ## todo
