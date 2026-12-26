@@ -94,6 +94,7 @@ async function runIntent(intent: Intent): Promise<Row> {
     let previewThisTurn: any = null;
     const stats = await runTurn(user, s, message, (e) => {
       if (e.type === "text") text += e.delta;
+      if (e.type === "text_reset") text = e.text;
       if (e.type === "cart") for (const i of (e.cart as any).items ?? []) seenItems.add(i.dish_id);
       if (e.type === "preview") {
         previewThisTurn = e.preview;

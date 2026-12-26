@@ -10,6 +10,9 @@ import { systemPrompt } from "./prompt.js";
 
 export type GenieEvent =
   | { type: "text"; delta: string }
+  // replace everything said so far this turn with `text` (drops a half-written "shall I place it?" that's
+  // about to be redone with a proper preview, so the user doesn't read it twice)
+  | { type: "text_reset"; text: string }
   | { type: "tool_call"; id: string; name: string; args: unknown }
   | { type: "tool_result"; id: string; name: string; ok: boolean; result: unknown }
   | { type: "cart"; cart: unknown }
@@ -171,16 +174,28 @@ export async function runTurn(
   let finished = false;
   let emptyRetried = false;
   let previewNudged = false;
+  let shown = ""; // text the user has seen this turn
   try {
     for (let step = 0; step < MAX_STEPS; step++) {
       const history = trimHistory(s.messages);
+      const mark = shown.length;
+      const onText = (d: string) => {
+        shown += d;
+        emit({ type: "text", delta: d });
+      };
+      const dropStepText = () => {
+        if (shown.length === mark) return;
+        shown = shown.slice(0, mark);
+        emit({ type: "text_reset", text: shown });
+      };
       let out;
       try {
-        out = await chatStream(cfg, [{ role: "system", content: system }, ...history], defs, (d) => emit({ type: "text", delta: d }), opts.signal);
+        out = await chatStream(cfg, [{ role: "system", content: system }, ...history], defs, onText, opts.signal);
       } catch (e: any) {
         // groq sometimes rejects a malformed tool call; one retry usually fixes it
         if (step === 0 || !String(e.message).includes("tool")) throw e;
-        out = await chatStream(cfg, [{ role: "system", content: system }, ...history], defs, (d) => emit({ type: "text", delta: d }), opts.signal);
+        dropStepText();
+        out = await chatStream(cfg, [{ role: "system", content: system }, ...history], defs, onText, opts.signal);
       }
       usage.prompt_tokens += out.usage.prompt_tokens;
       usage.completion_tokens += out.usage.completion_tokens;
@@ -200,17 +215,21 @@ export async function runTurn(
         // sees the real total or warnings. Send it back once to make the preview.
         if (!previewNudged && !s.pending && asksToOrder(out.text) && getCart(user).items.length) {
           previewNudged = true;
+          dropStepText();
+          s.messages.pop();
           s.messages.push({
             role: "system",
             content: "You asked the user to confirm an order but haven't called preview_order for the current cart, so they can't see the real total or warnings. Call preview_order now, then show the preview and ask again. Don't apologise or repeat yourself.",
           });
-          emit({ type: "text", delta: "\n\n" });
           continue;
         }
         finished = true;
         break;
       }
       if (!out.toolCalls.length) break;
+      // text written right before calling preview_order is usually the preview itself, which gets written
+      // again once the real numbers come back. keep only the second one.
+      if (out.toolCalls.some((c) => c.function.name === "preview_order") && asksToOrder(out.text)) dropStepText();
       s.messages.push({ role: "assistant", content: out.text || null, tool_calls: out.toolCalls });
 
       for (const call of out.toolCalls) {
@@ -228,7 +247,8 @@ export async function runTurn(
           const blocked = gatePlaceOrder(s, text, args);
           if (blocked) {
             emit({ type: "tool_call", id: call.id, name, args });
-            emit({ type: "tool_result", id: call.id, name, ok: false, result: { error: "needs_user_confirmation", message: blocked } });
+            // the trace shows a plain reason; the model gets the full instruction
+            emit({ type: "tool_result", id: call.id, name, ok: false, result: { error: "needs_user_confirmation", message: "Held back: waiting for the user to confirm" } });
             s.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ error: "needs_user_confirmation", message: blocked }) });
             continue;
           }

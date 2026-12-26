@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, type Profile } from "@/lib/api";
 
 const CITIES = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"];
@@ -28,6 +28,14 @@ export default function AuthForm({ onAuth }: Props) {
   });
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [slow, setSlow] = useState(false);
+
+  // the api is on a free host that sleeps; the first request can take ~a minute
+  useEffect(() => {
+    if (!busy) return setSlow(false);
+    const t = setTimeout(() => setSlow(true), 3000);
+    return () => clearTimeout(t);
+  }, [busy]);
 
   const set = (k: string, v: unknown) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -141,6 +149,7 @@ export default function AuthForm({ onAuth }: Props) {
         </form>
 
         <button className="link" onClick={demo} disabled={busy}>or try a demo account (veg, peanut allergy, Bengaluru)</button>
+        {slow && <div className="muted small">Waking the server up (free hosting, can take up to a minute)...</div>}
         <div className="muted small">shared demo login: demo@twiggy.app / twiggy123</div>
       </div>
     </div>

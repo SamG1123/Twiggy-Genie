@@ -38,7 +38,13 @@ export default function Home() {
     setMe(null);
   }
 
-  if (!ready) return null;
+  if (!ready) {
+    return (
+      <div className="auth">
+        <div className="muted small">Loading... (the free server can take up to a minute to wake up)</div>
+      </div>
+    );
+  }
   if (!token || !me) return <AuthForm onAuth={onAuth} />;
   return <Chat token={token} me={me} onProfile={setMe} onLogout={logout} />;
 }

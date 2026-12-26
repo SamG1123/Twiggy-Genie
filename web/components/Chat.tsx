@@ -25,7 +25,7 @@ const uid = () => Math.random().toString(36).slice(2);
 
 function suggestions() {
   const h = new Date().getHours();
-  if (h < 11) return ["Something light for breakfast", "Masala dosa under ₹200", "Filter coffee and idli"];
+  if (h < 11) return ["Something light for breakfast", "Masala dosa under ₹350", "Idli or upma, not spicy"];
   if (h < 16) return ["A filling lunch under ₹300", "Biryani that arrives in 40 min", "Healthy bowl, not spicy"];
   if (h < 19) return ["Evening snacks under ₹150", "Something spicy, quick", "A dessert under ₹150"];
   return ["Order something spicy under ₹300 that arrives in 30 minutes", "Dinner for two under ₹700", "Paneer something, mild"];
@@ -94,6 +94,11 @@ export default function Chat({ token, me, onProfile, onLogout }: Props) {
           case "text":
             finalText += e.delta;
             patchLast((m) => ({ ...m, text: m.text + e.delta }));
+            break;
+          case "text_reset":
+            // server dropped a half-written "shall I place it?" that it's redoing with a real preview
+            finalText = e.text;
+            patchLast((m) => ({ ...m, text: e.text }));
             break;
           case "tool_call":
             patchLast((m) => ({ ...m, tools: [...m.tools, { id: e.id, name: e.name, args: e.args, state: "running" }] }));

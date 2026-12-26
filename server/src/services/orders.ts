@@ -102,9 +102,13 @@ type OrderRow = {
 // ---- simulator ----
 // 1 "minute" of order time = SIM_SECONDS_PER_MINUTE real seconds (default 2, so a 30 min order takes ~1 min)
 const simMs = () => Number(process.env.SIM_SECONDS_PER_MINUTE || 2) * 1000;
+// orders sit in PLACED for this many real seconds first, so there's an actual window to hit cancel
+// (with the fast clock it used to be ~4s). the restaurant "hasn't accepted yet" during it.
+const holdMs = () => Number(process.env.ORDER_HOLD_SECONDS ?? 20) * 1000;
+const simMinutes = (o: OrderRow, now: number) => Math.max(0, now - o.placed_at - holdMs()) / simMs();
 
 function targetStatus(o: OrderRow, now: number): OrderStatus {
-  const mins = (now - o.placed_at) / simMs();
+  const mins = simMinutes(o, now);
   if (mins >= 2 + o.prep_minutes + o.travel_minutes) return "DELIVERED";
   if (mins >= 2 + o.prep_minutes) return "OUT_FOR_DELIVERY";
   if (mins >= 2) return "PREPARING";
@@ -158,7 +162,7 @@ export function getOrder(user: User, orderId: number) {
   );
 
   const totalMins = 2 + o.prep_minutes + o.travel_minutes;
-  const elapsed = (Date.now() - o.placed_at) / simMs();
+  const elapsed = simMinutes(o, Date.now());
   const done = o.status === "DELIVERED" || o.status === "CANCELLED";
 
   return {
