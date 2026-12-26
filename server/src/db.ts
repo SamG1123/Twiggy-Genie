@@ -115,6 +115,25 @@ CREATE TABLE IF NOT EXISTS order_events (
 );
 `);
 
+// group orders: a host shares a link, friends log in and add dishes to the host's cart.
+// added_by on cart_items is the friend (null = the host). older db files get the column here.
+db.exec(`
+CREATE TABLE IF NOT EXISTS group_orders (
+  code TEXT PRIMARY KEY,
+  host_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  restaurant_id TEXT REFERENCES restaurants(id),
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  closed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS group_orders_host ON group_orders(host_user_id);
+`);
+const cartCols = db.prepare("PRAGMA table_info(cart_items)").all() as { name: string }[];
+if (!cartCols.some((c) => c.name === "added_by")) {
+  db.exec("ALTER TABLE cart_items ADD COLUMN added_by INTEGER REFERENCES users(id) ON DELETE CASCADE");
+}
+
+
 // nested calls just join the outer transaction
 export function tx<T>(fn: () => T): T {
   if (db.isTransaction) return fn();

@@ -48,7 +48,12 @@ Returns `{"token": "tw_..."}`. Creates a fresh user with that profile. Use it as
 
 Endpoint: `POST /mcp`, streamable HTTP, stateless, bearer token per user.
 
-MCP Inspector: `npx @modelcontextprotocol/inspector`, pick "Streamable HTTP", url `http://localhost:4000/mcp`, and add an `Authorization: Bearer <token>` header.
+MCP Inspector: `npx @modelcontextprotocol/inspector`, pick "Streamable HTTP", url `http://localhost:4000/mcp`, and add an `Authorization: Bearer <token>` header. Or from the CLI, which is how I checked the deployed one (search → menu → add → preview → place, fake and reused confirmation ids rejected):
+
+```
+npx @modelcontextprotocol/inspector --cli https://twiggy-api-i5lz.onrender.com/mcp --transport http \
+  --header "Authorization: Bearer $TOKEN" --method tools/call --tool-name search_restaurants --tool-arg query=paneer
+```
 
 Claude Desktop (through mcp-remote):
 
@@ -64,7 +69,7 @@ Claude Desktop (through mcp-remote):
 }
 ```
 
-Tools: `search_restaurants`, `get_menu`, `add_to_cart`, `update_cart_item`, `clear_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
+Tools: `search_restaurants`, `get_menu`, `add_to_cart`, `update_cart_item`, `clear_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`, plus `start_group_order` (see below).
 
 ## how ordering works
 
@@ -118,7 +123,18 @@ GET  /api/restaurants/:id/menu
 GET  /api/cart   POST /api/cart/items   PATCH|DELETE /api/cart/items/:dishId   DELETE /api/cart
 POST /api/orders/preview   POST /api/orders {confirmation_id}   GET /api/orders   GET /api/orders/:id   POST /api/orders/:id/cancel
 POST /api/chat {chat_id?, message}   (SSE)      GET /api/orders/live   (SSE)
+POST /api/groups {restaurant_id?}   GET /api/groups/:code   POST /api/groups/:code/items {dish_id, quantity}
+DELETE /api/groups/:code/items/:dishId   DELETE /api/groups/:code
 ```
+
+## group orders
+
+Hit "order with friends" under the cart (or tell Genie "start a group order"). You get a link like `/g/3f9a1c07e2`. Friends open it, log in (or use the demo button), and add dishes from the same restaurant straight into your cart. The cart shows who added what and refreshes on its own.
+
+- each friend's dishes are checked against **their** diet and allergens, not the host's. So a veg host can have a friend add chicken, but a friend with a peanut allergy can't add anything with peanuts
+- it's still the host's order: same preview → yes → place, same ₹2000 / budget rules
+- if a friend adds something after the host saw a preview, the cart hash changes and that confirmation id stops working, so the host always confirms the real total
+- friends can only remove their own stuff; the link closes when the order is placed (or after 3 hours)
 
 ## evals
 
@@ -161,3 +177,4 @@ The one failure left is #20 "a dessert under 150". There's nothing safe under �
 - [x] evals script
 - [x] ARCHITECTURE.md
 - [x] deploy (render + vercel)
+- [x] group orders from a shared link

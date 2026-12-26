@@ -13,3 +13,4 @@ data/*.zip
 *.db
 *.db-shm
 *.db-wal
+*.tsbuildinfo

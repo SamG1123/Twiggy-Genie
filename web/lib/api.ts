@@ -11,7 +11,26 @@ export type Profile = {
   budget: number;
 };
 
-export type CartItem = { dish_id: string; name: string; price: number; quantity: number; line_total: number; spice_level: number; veg_type: string };
+export type CartItem = {
+  dish_id: string; name: string; price: number; quantity: number; line_total: number; spice_level: number; veg_type: string;
+  // group orders: the friend who added it (null = you)
+  added_by?: string | null;
+};
+
+export type Group = {
+  code: string;
+  share_url: string;
+  expires_at: string;
+  is_host: boolean;
+  host: { name: string; city: string };
+  restaurant: { id: string; name: string; is_open: boolean } | null;
+  items: (CartItem & { added_by: string; mine: boolean })[];
+  subtotal: number;
+  total: number;
+  issues: string[];
+};
+
+export type MenuDish = { id: string; name: string; veg_type: string; spice_level: number; price: number; rating: number; allergens: string[] };
 export type Cart = {
   restaurant: { id: string; name: string; is_open: boolean } | null;
   items: CartItem[];
