@@ -123,14 +123,26 @@ POST /api/chat {chat_id?, message}   (SSE)      GET /api/orders/live   (SSE)
 ## evals
 
 ```
-LLM_API_KEY=... npm run eval -w server            # first 25 intents
+LLM_API_KEY=... npm run eval -w server            # first 25 intents (or bedrock env, see .env.example)
 npm run eval -w server -- --all                   # all 40
 npm run eval -w server -- --ids 1,5,6
 ```
 
 Each intent gets a fresh user with that profile, and the request goes through the real agent + MCP tools. A simulated user says yes to previews and "you pick" to questions. Grading is done from the db (what was actually in the cart and what was ordered), not from what the model says. It reports task success, constraint violations, avg tool calls, latency and cost, and writes `server/evals/results/latest.md` + `.json`.
 
-Results: not run with a real model yet (needs an API key). Once run they go in [server/evals/results/latest.md](server/evals/results/latest.md).
+### results
+
+25 intents, gpt-oss-120b, same model in all three runs:
+
+| run | task success | constraint violations | avg tool calls | avg latency | cost |
+|---|---|---|---|---|---|
+| [first run](server/evals/results/baseline.md) (Groq free tier) | 14/25 | 0 | - | 55.6s, mostly waiting on rate limits | - |
+| [after agent fixes](server/evals/results/bedrock-before-cap-fix.md) (Bedrock) | 24/25 | 1 | 4.1 | 8.3s | $0.076 |
+| [after price limit fix](server/evals/results/latest.md) (Bedrock) | **24/25** | **1** | 4.3 | **6.6s** | $0.088 ($0.0035 / intent) |
+
+Latency is the whole conversation per intent, including the simulated "yes" turns. Cost uses Bedrock's listed $0.15 / $0.60 per 1M tokens.
+
+The one failure left is #20 "a dessert under 150". There's nothing safe under ₹150 for that profile, Genie says so, and then the simulated user keeps saying "you pick" and "yes". Genie offered a ₹166 pani puri and pointed out it's over the limit, the gate blocked the first yes, and Genie asked again ("₹166 is above the ₹150 limit you set, still go ahead?"). The fake user said yes again, so it ordered. I left the grader counting that as a fail, since the order is over what was asked. Before the fix the same intent ordered a ₹619 thali after one yes (see ARCHITECTURE.md).
 
 ## deploy
 
