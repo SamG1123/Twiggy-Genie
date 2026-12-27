@@ -508,7 +508,7 @@ test("genie can't empty the cart on its own after a failed add from another city
   script = [{ tool: ["add_to_cart", { dish_id: pune.id, quantity: 1, replace_cart: true }] }, { tool: ["clear_cart", {}] }, { text: "can't deliver from Pune" }];
   const t = await turn(u, getSession(u.id), "A rice dish, not spicy, in Pune");
   assert.deepEqual(getCart(u).items.map((i: any) => i.dish_id), [mine.id]);
-  assert.ok(t.events.some((e: any) => e.type === "tool_result" && e.name === "clear_cart" && !e.ok));
+  assert.ok(!t.events.some((e: any) => e.type === "tool_result" && e.name === "clear_cart" && e.ok));
 });
 
 test("a yes to genie's own offer to clear does clear a normal cart", async () => {
@@ -530,4 +530,48 @@ test("an emptied address falls back to the city's default location", async () =>
   assert.equal(u.address, null);
   addToCart(u, cheapest().id, 1);
   assert.match(previewOrder(u).deliver_to, /Bengaluru \(default location\)/);
+});
+
+test("after a city change, 'place the order' on the emptied cart gets a plain reply, no new dish", async () => {
+  const { updateProfile } = await import("../src/auth.js");
+  const { clearCart } = await import("../src/services/cart.js");
+  let u = newUser();
+  addToCart(u, cheapest().id, 1);
+  const s = getSession(u.id);
+  script = [{ tool: ["preview_order", {}] }, { text: "Shall I place the order?" }];
+  await turn(u, s, "get me the cheapest thing");
+  assert.ok(s.pending);
+  u = updateProfile(u, { city: "Pune" });
+  clearCart(u);
+  const pune = db.prepare("SELECT d.id FROM dishes d JOIN restaurants r ON r.id = d.restaurant_id WHERE r.city = 'Pune' AND r.is_open = 1 LIMIT 1").get() as { id: string };
+  script = [{ tool: ["add_to_cart", { dish_id: pune.id, quantity: 1 }] }, { text: "added" }];
+  const t = await turn(u, s, "place the order");
+  assert.equal(getCart(u).items.length, 0);
+  assert.equal(s.pending, null);
+  assert.ok(!t.events.some((e: any) => e.type === "tool_call"));
+  assert.match(t.events.filter((e: any) => e.type === "text").map((e: any) => e.delta).join(""), /empty.*Pune/);
+});
+
+test("add_to_cart from another city stops after the first failure and points to the profile", async () => {
+  const u = newUser({ diet: "veg" });
+  const pune = db.prepare("SELECT d.id FROM dishes d JOIN restaurants r ON r.id = d.restaurant_id WHERE r.city = 'Pune' AND r.is_open = 1 AND d.veg_type = 'veg' AND d.allergens = '[]' LIMIT 2").all() as { id: string }[];
+  script = [
+    { tool: ["add_to_cart", { dish_id: pune[0].id, quantity: 1 }] },
+    { tool: ["add_to_cart", { dish_id: pune[1].id, quantity: 1 }] },
+    { text: "let me switch your order to Pune" },
+  ];
+  const t = await turn(u, getSession(u.id), "A rice dish, not spicy, in Pune");
+  assert.equal(t.events.filter((e: any) => e.type === "tool_call" && e.name === "add_to_cart").length, 1);
+  assert.match(t.events.filter((e: any) => e.type === "text").map((e: any) => e.delta).join(""), /change your city in the profile/);
+});
+
+test("rain / hot / chilly chips and hints only name dishes that exist", async () => {
+  const { WEATHER_CHIPS, WEATHER_HINT } = await import("../src/services/weather.js");
+  const has = (w: string) => !!db.prepare("SELECT 1 FROM dishes WHERE lower(name) LIKE ? LIMIT 1").get(`%${w}%`);
+  for (const kind of ["rain", "hot", "cold"] as const) {
+    assert.equal(WEATHER_CHIPS[kind].length, 2);
+    const dishes = WEATHER_HINT[kind].split(":")[1].split(",").map((d) => d.trim().replace(/s$/, ""));
+    for (const d of dishes) assert.ok(has(d), `${kind}: "${d}" isn't on any menu`);
+  }
+  assert.equal(WEATHER_CHIPS.pleasant.length, 0);
 });

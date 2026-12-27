@@ -55,6 +55,14 @@ export default function Chat({ token, me, onProfile, onLogout }: Props) {
     api<Cart>("/api/cart", token).then(setCart).catch(() => {});
   }, [token, me.city]);
 
+  // city changed in the profile: the server emptied the cart, say so in this chat (not on the welcome screen)
+  const lastCity = useRef(me.city);
+  useEffect(() => {
+    if (lastCity.current === me.city) return;
+    lastCity.current = me.city;
+    setMsgs((m) => (m.length ? [...m, { id: uid(), role: "status", text: `Cart cleared: you switched to ${me.city}`, tools: [] }] : m));
+  }, [me.city]);
+
   // live order status pushed from the server
   useEffect(() => {
     const ctrl = new AbortController();
