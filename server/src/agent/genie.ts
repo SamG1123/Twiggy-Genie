@@ -47,6 +47,8 @@ export type Session = {
   priceCap: number | null;
   // dishes that were already in the cart when this chat started (left over from an earlier chat)
   leftover: Set<string> | null;
+  // city when the last turn ran, to notice a city change in the profile mid-chat
+  city?: string;
 };
 
 const MAX_STEPS = 8;
@@ -238,10 +240,26 @@ export async function runTurn(
     const left = getCart(user).items.map((i: { dish_id: string }) => i.dish_id);
     s.leftover = left.length ? new Set(left) : null;
   }
+  // city changed in the profile since the last turn: that emptied the cart, so old previews mean nothing now
+  const movedFrom = s.city && s.city !== user.city ? s.city : null;
+  s.city = user.city;
+  const hadPreview = !!s.pending;
+  if (movedFrom) {
+    s.pending = null;
+    s.yesSincePreview = 0;
+    s.leftover = null;
+    s.priceCap = null;
+  }
   if (s.pending) s.yesSincePreview = isAffirmative(text) ? s.yesSincePreview + 1 : 0;
   const cap = statedPriceCap(text);
   if (cap) s.priceCap = cap;
-  s.messages.push({ role: "user", content: text });
+  s.messages.push({
+    role: "user",
+    content: movedFrom ? `[The user changed their city from ${movedFrom} to ${user.city}. That emptied the cart, and any earlier preview no longer applies.]\n${text}` : text,
+  });
+  // "place the order" / "yes" with nothing in the cart: say so in code. the model used to repeat the old
+  // preview, or search and add a dish nobody asked for
+  const emptyOrderAsk = (hadPreview || !!movedFrom) && !getCart(user).items.length && (asksToOrder(text) || bareYes(text));
 
   const { client, defs, close } = await connectTools(user);
   const weather = await getWeather(user.city, user.lat, user.lng);
@@ -259,8 +277,18 @@ export async function runTurn(
   // a bare yes to "which of these would you like?" doesn't pick one: don't let the model pick for them
   const lastSaid = [...s.messages].reverse().find((m: any) => m.role === "assistant" && typeof m.content === "string" && m.content)?.content ?? "";
   const yesToAChoice = !s.pending && bareYes(text) && offeredChoices(String(lastSaid));
+  // set when add_to_cart hit a restaurant in another city: no more cart calls, tell them to change city
+  let outOfArea: string | null = null;
   try {
-    if (CLEAR_MINE.test(text) && getCart(user).items.some((i: any) => !i.added_by)) {
+    if (emptyOrderAsk) {
+      const msg = movedFrom
+        ? `Your cart is empty: switching to ${user.city} cleared it. What would you like from ${user.city}?`
+        : "Your cart is empty, so there's nothing to order yet. What would you like?";
+      emit({ type: "text", delta: msg });
+      s.messages.push({ role: "assistant", content: msg });
+      finished = true;
+    }
+    if (!finished && CLEAR_MINE.test(text) && getCart(user).items.some((i: any) => !i.added_by)) {
       const id = "clear_" + s.turn;
       emit({ type: "tool_call", id, name: "clear_cart", args: {} });
       const res = (await client.callTool({ name: "clear_cart", arguments: {} })) as any;
@@ -277,7 +305,13 @@ export async function runTurn(
       });
       system = systemPrompt(user, listOrders(user, 5), getCart(user), weather);
     }
-    for (let step = 0; step < MAX_STEPS; step++) {
+    for (let step = 0; step < MAX_STEPS && !finished; step++) {
+      if (outOfArea) {
+        emit({ type: "text", delta: (shown ? "\n\n" : "") + outOfArea });
+        s.messages.push({ role: "assistant", content: outOfArea });
+        finished = true;
+        break;
+      }
       const history = trimHistory(s.messages);
       const mark = shown.length;
       const onText = (d: string) => {
@@ -421,6 +455,10 @@ export async function runTurn(
             clearedLeftovers = true;
           }
         }
+        if (outOfArea && CART_TOOLS.has(name)) {
+          s.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ error: "skipped", message: "Skipped: that restaurant is in another city." }) });
+          continue;
+        }
         // clear_cart only runs when the user asked for it. the model used to empty the cart on its own,
         // e.g. after a failed add from another city. a yes counts only if genie's last message offered to clear,
         // and never in a group order (the model kept "switching restaurants" there after a vague yes)
@@ -495,6 +533,10 @@ export async function runTurn(
         }
         s.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(compact(result)) });
 
+        if (!ok && name === "add_to_cart" && result?.error === "out_of_area") {
+          const where = /is in ([A-Za-z]+)/.exec(String(result.message))?.[1];
+          outOfArea = `That restaurant is in ${where ?? "another city"}, and you're set to ${user.city}, so I can't order from it. To order in ${where ?? "another city"}, change your city in the profile (You → edit). Or I can find something similar in ${user.city}.`;
+        }
         if (!ok) continue;
         if (CART_TOOLS.has(name)) {
           s.pending = null;
