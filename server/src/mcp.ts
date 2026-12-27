@@ -170,7 +170,12 @@ export function buildMcpServer(user: User) {
 
   server.registerTool(
     "clear_cart",
-    { title: "Clear cart", description: "Remove everything from the cart.", inputSchema: {}, outputSchema: cart },
+    {
+      title: "Clear cart",
+      description: "Remove the user's own dishes from the cart. In a group order, dishes friends added are kept (see note).",
+      inputSchema: {},
+      outputSchema: { ...cart, note: z.string().optional() },
+    },
     async () => run(() => clearCart(user)),
   );
 

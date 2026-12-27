@@ -318,6 +318,58 @@ test("searching two dishes at once falls back to either one", () => {
   assert.ok(both.count >= searchRestaurants(u, { query: "idli" } as any).count);
 });
 
+test("if a friend changes the cart before the yes, genie shows a new preview itself and orders nothing", async () => {
+  const pick = db.prepare("SELECT id FROM dishes WHERE restaurant_id = 'R001' ORDER BY price LIMIT 2").all() as { id: string }[];
+  const host = newUser({ diet: "nonveg" });
+  const friend = newUser({ diet: "nonveg" });
+  const s = getSession(host.id);
+  addToCart(host, pick[0].id, 1);
+  const g = startGroup(host);
+  script = [{ tool: ["preview_order", {}] }, { text: "Place it?" }];
+  await turn(host, s, "place the order");
+  const first = s.pending!.total;
+  addGroupItem(g.code, friend, pick[1].id, 1);
+  script = [{ tool: ["place_order", { confirmation_id: s.pending!.id }] }, { text: "Your friend added something, new total above. Place it?" }];
+  const t = await turn(host, s, "yes");
+  assert.equal(ordersOf(host.id), 0);
+  const p = t.events.filter((e) => e.type === "preview").at(-1)?.preview;
+  assert.ok(p && p.total > first, "new preview with the friend's dish");
+  script = [{ tool: ["place_order", { confirmation_id: s.pending!.id }] }, { text: "Placed" }];
+  await turn(host, s, "yes");
+  assert.equal(ordersOf(host.id), 1);
+});
+
+test("asking for a dish that's already left in the cart doesn't double it", async () => {
+  const d = cheapest();
+  const u = newUser();
+  addToCart(u, d.id, 1);
+  script = [{ tool: ["update_cart_item", { dish_id: d.id, quantity: 2 }] }, { text: "ok" }];
+  await turn(u, getSession(u.id), "a dosa under 350");
+  assert.equal(getCart(u).items[0].quantity, 1);
+
+  const v = newUser();
+  addToCart(v, d.id, 1);
+  script = [{ tool: ["update_cart_item", { dish_id: d.id, quantity: 2 }] }, { text: "ok" }];
+  await turn(v, getSession(v.id), "make it two");
+  assert.equal(getCart(v).items[0].quantity, 2);
+});
+
+test("a vague yes can't clear a group cart, an explicit 'clear my items' can", async () => {
+  const pick = db.prepare("SELECT id FROM dishes WHERE restaurant_id = 'R001' ORDER BY price LIMIT 2").all() as { id: string }[];
+  const host = newUser({ diet: "nonveg" });
+  const friend = newUser({ diet: "nonveg" });
+  addToCart(host, pick[0].id, 1);
+  const g = startGroup(host);
+  addGroupItem(g.code, friend, pick[1].id, 1);
+  const s = getSession(host.id);
+  script = [{ tool: ["clear_cart", {}] }, { text: "ok" }];
+  await turn(host, s, "yes");
+  assert.equal(getCart(host).items.length, 2);
+  script = [{ tool: ["clear_cart", {}] }, { text: "ok" }];
+  await turn(host, s, "clear my items");
+  assert.deepEqual(getCart(host).items.map((i: any) => i.dish_id), [pick[1].id]);
+});
+
 test("editing the cart after a preview needs a new preview", async () => {
   const u = newUser();
   const s = getSession(u.id);

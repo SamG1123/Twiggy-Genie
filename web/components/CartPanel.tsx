@@ -77,7 +77,13 @@ export default function CartPanel({ token, cart, onCart }: { token: string; cart
               <div className="muted small">{rupees(i.price)} · spice {i.spice_level}/5</div>
             </div>
             <div className="qty">
-              <button onClick={() => setQty(i.dish_id, i.quantity - 1)}>−</button>
+              <button
+                disabled={!!i.added_by && i.quantity <= 1}
+                title={i.added_by && i.quantity <= 1 ? `Only ${i.added_by} can remove this` : undefined}
+                onClick={() => setQty(i.dish_id, i.quantity - 1)}
+              >
+                −
+              </button>
               <span>{i.quantity}</span>
               <button onClick={() => setQty(i.dish_id, i.quantity + 1)}>+</button>
             </div>
