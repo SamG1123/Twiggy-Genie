@@ -275,6 +275,8 @@ export async function runTurn(
         let args: any = {};
         try {
           args = call.function.arguments ? JSON.parse(call.function.arguments) : {};
+          // models like sending "max_price": null for filters they don't want; the schemas say optional, not nullable
+          for (const k of Object.keys(args)) if (args[k] === null) delete args[k];
         } catch {
           s.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ error: "bad_arguments", message: "Arguments were not valid JSON" }) });
           continue;
@@ -297,8 +299,10 @@ export async function runTurn(
         // saying "add"/"also": they mean instead, not on top. (the model kept piling onto the old cart)
         let clearedLeftovers = false;
         if (name === "add_to_cart" && s.leftover && !args.replace_cart && !ADDING.test(text)) {
-          const now = getCart(user).items.map((i: { dish_id: string }) => i.dish_id);
-          if (now.length && now.every((id: string) => s.leftover!.has(id))) {
+          const cartNow = getCart(user).items;
+          const now = cartNow.map((i: { dish_id: string }) => i.dish_id);
+          // never in a group order: friends' dishes aren't leftovers
+          if (now.length && !cartNow.some((i: any) => i.added_by) && now.every((id: string) => s.leftover!.has(id))) {
             args = { ...args, replace_cart: true };
             clearedLeftovers = true;
           }
