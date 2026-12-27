@@ -307,7 +307,10 @@ export async function runTurn(
     }
     for (let step = 0; step < MAX_STEPS && !finished; step++) {
       if (outOfArea) {
-        emit({ type: "text", delta: (shown ? "\n\n" : "") + outOfArea });
+        // whatever it said before the failed add (usually a list of dishes it can't order) goes away
+        emit({ type: "text_reset", text: "" });
+        emit({ type: "text", delta: outOfArea });
+        shown = outOfArea;
         s.messages.push({ role: "assistant", content: outOfArea });
         finished = true;
         break;
