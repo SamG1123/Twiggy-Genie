@@ -46,7 +46,7 @@ export function previewOrder(user: User) {
     delivery_fee: cart.delivery_fee,
     total: cart.total,
     eta_minutes: cart.eta_minutes!,
-    deliver_to: user.address ?? `${user.city} (default location)`,
+    deliver_to: user.address || `${user.city} (default location)`,
     warnings,
     requires_acknowledgement: warnings.length > 0,
   };
@@ -80,7 +80,7 @@ export function placeOrder(user: User, confirmationId: string, acknowledgeWarnin
     const res = db
       .prepare(`INSERT INTO orders (user_id, restaurant_id, status, subtotal, delivery_fee, total, address, prep_minutes, travel_minutes, placed_at, status_changed_at)
         VALUES (?, ?, 'PLACED', ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(user.id, r.id, cart.subtotal, cart.delivery_fee, cart.total, user.address ?? user.city, cart.eta_minutes! - travel, travel, now, now);
+      .run(user.id, r.id, cart.subtotal, cart.delivery_fee, cart.total, user.address || user.city, cart.eta_minutes! - travel, travel, now, now);
     const orderId = Number(res.lastInsertRowid);
 
     const insItem = db.prepare("INSERT INTO order_items (order_id, dish_id, name, price, quantity) VALUES (?, ?, ?, ?, ?)");

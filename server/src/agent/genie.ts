@@ -141,6 +141,17 @@ function ownTotal(p: { total: number; delivery_fee: number; items: { line_total:
 // where the model kept removing one dish or refusing)
 const CLEAR_MINE = /\b(clear|empty|remove|delete|drop|hatao)\s+(all\s+(of\s+)?)?(my|the)\s+(items|dishes|stuff|food|things|cart)\b|\b(clear|empty)\s+(the\s+|my\s+)?cart\b|\bremove everything\b|\bstart over\b/i;
 const CLEARING = /\b(clear|empty|remove|delete|start over|start again|scrap|hatao|khali)\b/i;
+
+// genie's last reply before the user's latest message
+function lastAssistantText(messages: any[]) {
+  let seenUser = false;
+  for (let k = messages.length - 1; k >= 0; k--) {
+    const m = messages[k];
+    if (m.role === "user") { if (seenUser) return ""; seenUser = true; continue; }
+    if (seenUser && m.role === "assistant" && typeof m.content === "string" && m.content) return m.content;
+  }
+  return "";
+}
 // "two dosas", "x3", "do plate"... anything that says how many
 const HOW_MANY = /\b(two|three|four|five|six|seven|eight|nine|ten|dozen|double|couple|do|teen|char|paanch|[2-9]|1[0-9])\b(?!\s*(rs|₹|min|minutes|km))|\bx\s?\d/i;
 const ADDING = /\b(add|also|and|with|plus|too|more|another|extra|aur|bhi)\b/i;
@@ -410,15 +421,23 @@ export async function runTurn(
             clearedLeftovers = true;
           }
         }
-        // in a group order the model kept "switching restaurants" with clear_cart after a vague yes.
-        // only clear when the user actually said so
-        if (name === "clear_cart" && !CLEARING.test(text) && getCart(user).items.some((i: any) => i.added_by)) {
-          const blocked = { error: "needs_user_request", message: "Not cleared: this is a group order with friends' dishes, and the user didn't ask to clear the cart. Suggest dishes from the group order's restaurant instead." };
-          emit({ type: "tool_call", id: call.id, name, args });
-          emit({ type: "tool_result", id: call.id, name, ok: false, result: { error: "needs_user_request", message: "Held back: the user didn't ask to clear the group cart" } });
-          s.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(blocked) });
-          heldClear = true;
-          continue;
+        // clear_cart only runs when the user asked for it. the model used to empty the cart on its own,
+        // e.g. after a failed add from another city. a yes counts only if genie's last message offered to clear,
+        // and never in a group order (the model kept "switching restaurants" there after a vague yes)
+        if (name === "clear_cart") {
+          const cartNow = getCart(user).items;
+          const group = cartNow.some((i: any) => i.added_by);
+          const asked = CLEARING.test(text) || (!group && isAffirmative(text) && CLEARING.test(lastAssistantText(s.messages)));
+          if (cartNow.length && !asked) {
+            const blocked = group
+              ? { error: "needs_user_request", message: "Not cleared: this is a group order with friends' dishes, and the user didn't ask to clear the cart. Suggest dishes from the group order's restaurant instead." }
+              : { error: "needs_user_request", message: "Not cleared: the user didn't ask to empty the cart, so it stays as it is. Don't mention clearing unless they ask." };
+            emit({ type: "tool_call", id: call.id, name, args });
+            emit({ type: "tool_result", id: call.id, name, ok: false, result: { error: "needs_user_request", message: group ? "Held back: the user didn't ask to clear the group cart" : "Held back: the user didn't ask to clear the cart" } });
+            s.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(blocked) });
+            if (group) heldClear = true;
+            continue;
+          }
         }
         if (name === "add_to_cart" && (heldClear || yesToAChoice)) {
           const blocked = { error: "not_requested", message: "Not added: the user didn't pick this dish. Ask what they'd like from the group order's restaurant instead." };

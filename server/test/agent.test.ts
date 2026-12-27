@@ -499,3 +499,35 @@ test("POST /api/chat streams events over SSE", async () => {
   assert.deepEqual(types, ["session", "tool_call", "tool_result", "cart", "text", "done"]);
   app.close();
 });
+
+test("genie can't empty the cart on its own after a failed add from another city", async () => {
+  const u = newUser({ diet: "veg" });
+  const mine = db.prepare("SELECT d.id FROM dishes d JOIN restaurants r ON r.id = d.restaurant_id WHERE r.city = 'Bengaluru' AND r.is_open = 1 AND d.veg_type = 'veg' AND d.allergens = '[]' LIMIT 1").get() as { id: string };
+  const pune = db.prepare("SELECT d.id FROM dishes d JOIN restaurants r ON r.id = d.restaurant_id WHERE r.city = 'Pune' AND r.is_open = 1 AND d.veg_type = 'veg' AND d.allergens = '[]' LIMIT 1").get() as { id: string };
+  addToCart(u, mine.id, 1);
+  script = [{ tool: ["add_to_cart", { dish_id: pune.id, quantity: 1, replace_cart: true }] }, { tool: ["clear_cart", {}] }, { text: "can't deliver from Pune" }];
+  const t = await turn(u, getSession(u.id), "A rice dish, not spicy, in Pune");
+  assert.deepEqual(getCart(u).items.map((i: any) => i.dish_id), [mine.id]);
+  assert.ok(t.events.some((e: any) => e.type === "tool_result" && e.name === "clear_cart" && !e.ok));
+});
+
+test("a yes to genie's own offer to clear does clear a normal cart", async () => {
+  const u = newUser();
+  addToCart(u, cheapest().id, 1);
+  const s = getSession(u.id);
+  script = [{ text: "Want me to clear your cart?" }];
+  await turn(u, s, "hmm this restaurant is far");
+  script = [{ tool: ["clear_cart", {}] }, { text: "done" }];
+  await turn(u, s, "yes");
+  assert.equal(getCart(u).items.length, 0);
+});
+
+test("an emptied address falls back to the city's default location", async () => {
+  const { updateProfile } = await import("../src/auth.js");
+  const { previewOrder } = await import("../src/services/orders.js");
+  let u = newUser({ address: "FC Road" });
+  u = updateProfile(u, { address: "   " });
+  assert.equal(u.address, null);
+  addToCart(u, cheapest().id, 1);
+  assert.match(previewOrder(u).deliver_to, /Bengaluru \(default location\)/);
+});
