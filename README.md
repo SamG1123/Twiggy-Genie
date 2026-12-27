@@ -129,7 +129,7 @@ DELETE /api/groups/:code/items/:dishId   DELETE /api/groups/:code
 
 ## time + weather suggestions
 
-The welcome chips change with the time of day (breakfast, lunch, snacks, dinner). The server also pulls the current weather for your city from [open-meteo](https://open-meteo.com) (free, no key; only the city's coordinates go out, cached 30 min). If it's raining, hot or chilly you get a couple of extra chips ("Pav bhaji, it's raining") and Genie gets a one-line hint for open-ended asks like "suggest something". It never overrides diet, allergens or budget, and if open-meteo is down it just skips it. `GET /api/weather` returns what it saw. Set `WEATHER=off` to turn it off.
+The welcome chips change with the time of day (breakfast, lunch, snacks, dinner). The server also pulls the current weather for your city from [open-meteo](https://open-meteo.com), or [wttr.in](https://wttr.in) if open-meteo is out of quota (Render shares IPs, so that happens). Both free, no key; only the city's coordinates go out, cached 30 min). If it's raining, hot or chilly you get a couple of extra chips ("Pav bhaji, it's raining") and Genie gets a one-line hint for open-ended asks like "suggest something". It never overrides diet, allergens or budget, and if open-meteo is down it just skips it. `GET /api/weather` returns what it saw. Set `WEATHER=off` to turn it off.
 
 ## group orders
 
