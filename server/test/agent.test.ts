@@ -563,6 +563,7 @@ test("add_to_cart from another city stops after the first failure and points to 
   const t = await turn(u, getSession(u.id), "A rice dish, not spicy, in Pune");
   assert.equal(t.events.filter((e: any) => e.type === "tool_call" && e.name === "add_to_cart").length, 1);
   assert.match(t.events.filter((e: any) => e.type === "text").map((e: any) => e.delta).join(""), /change your city in the profile/);
+  assert.ok(t.events.some((e: any) => e.type === "text_reset" && e.text === ""));
 });
 
 test("rain / hot / chilly chips and hints only name dishes that exist", async () => {
