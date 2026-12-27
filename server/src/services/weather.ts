@@ -35,8 +35,8 @@ async function openMeteo(lat: number, lng: number): Promise<Reading> {
   return { temp: c.temperature_2m, rain: isRain(c.weather_code ?? 0, c.precipitation ?? 0) };
 }
 
-// wwo codes for rain/drizzle/showers/thunder
-const WWO_RAIN = new Set([176, 200, 263, 266, 281, 284, 293, 296, 299, 302, 305, 308, 311, 314, 353, 356, 359, 386, 389]);
+// wwo codes for rain/drizzle/showers/thunder. not 176 "patchy rain nearby", that shows up on dry days
+const WWO_RAIN = new Set([200, 263, 266, 281, 284, 293, 296, 299, 302, 305, 308, 311, 314, 353, 356, 359, 386, 389]);
 
 // backup: render's free tier shares ips, so open-meteo's daily limit can be gone before we even ask
 async function wttr(lat: number, lng: number): Promise<Reading> {
