@@ -140,7 +140,7 @@ test("price limits said in chat get picked up", () => {
   assert.equal(statedPriceCap("order 10 paneer biryanis"), null);
 });
 
-test("going over a limit the user said needs a second yes", async () => {
+test("going over a limit the user said needs a new limit, yeses aren't enough", async () => {
   const u = newUser();
   const s = getSession(u.id);
   const d = cheapest();
@@ -154,8 +154,12 @@ test("going over a limit the user said needs a second yes", async () => {
   await turn(u, s, "yes");
   assert.equal(ordersOf(u.id), 0);
 
-  script = [{ tool: ["place_order", { confirmation_id: s.pending!.id }] }, { text: "Placed" }];
+  script = [{ tool: ["place_order", { confirmation_id: s.pending!.id }] }, { text: "Still over" }];
   await turn(u, s, "yes go ahead");
+  assert.equal(ordersOf(u.id), 0, "two yeses don't get past a stated limit");
+
+  script = [{ tool: ["place_order", { confirmation_id: s.pending!.id }] }, { text: "Placed" }];
+  await turn(u, s, `ok up to ${limit + 100} is fine, yes`);
   assert.equal(ordersOf(u.id), 1);
   assert.equal(s.priceCap, null);
 });
