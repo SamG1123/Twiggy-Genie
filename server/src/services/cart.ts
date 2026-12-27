@@ -87,7 +87,14 @@ export function addToCart(user: User, dishId: string, quantity = 1, replaceCart 
       .prepare(`SELECT d.restaurant_id, c.added_by FROM cart_items c JOIN dishes d ON d.id = c.dish_id WHERE c.user_id = ? AND d.restaurant_id != ? LIMIT 1`)
       .get(user.id, d.restaurant_id) as { restaurant_id: string; added_by: number | null } | undefined;
     if (other?.added_by != null) {
-      throw new AppError("group_cart", `This is a group order from ${other.restaurant_id} and friends have added dishes, so new dishes have to come from the same restaurant.`, 409);
+      const r = db.prepare("SELECT name FROM restaurants WHERE id = ?").get(other.restaurant_id) as { name: string };
+      const theirs = getCart(user).items.filter((i) => i.added_by).map((i) => `${i.name} (added by ${i.added_by})`).join(", ");
+      throw new AppError(
+        "group_cart",
+        `${d.name} isn't from ${r.name}. This is a group order and friends' dishes are in it (${theirs}), so only dishes from ${r.name} (${other.restaurant_id}) can be added. The cart can't be cleared or switched to another restaurant while friends' dishes are in it: don't offer that. Tell the user this and suggest dishes from ${r.name}'s menu.`,
+        409,
+        { restaurant_id: other.restaurant_id, restaurant_name: r.name },
+      );
     }
     if (other) {
       throw new AppError("cart_conflict", `Your cart has items from ${other.restaurant_id}. Pass replace_cart=true to start a new cart.`, 409);

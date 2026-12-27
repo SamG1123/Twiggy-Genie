@@ -105,6 +105,8 @@ const simMs = () => Number(process.env.SIM_SECONDS_PER_MINUTE || 2) * 1000;
 // orders sit in PLACED for this many real seconds first, so there's an actual window to hit cancel
 // (with the fast clock it used to be ~4s). the restaurant "hasn't accepted yet" during it.
 const holdMs = () => Number(process.env.ORDER_HOLD_SECONDS ?? 20) * 1000;
+// cancelling works while PLACED or ACCEPTED: the hold, then 2 simulated minutes until PREPARING
+export const cancelWindowSeconds = () => Math.round((holdMs() + 2 * simMs()) / 1000);
 const simMinutes = (o: OrderRow, now: number) => Math.max(0, now - o.placed_at - holdMs()) / simMs();
 
 function targetStatus(o: OrderRow, now: number): OrderStatus {

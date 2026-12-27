@@ -75,6 +75,15 @@ export function resetSession(userId: number, id: string) {
 const YES = /^\s*(yes|yess+|yep|yeah|ya|yup|y|sure|ok|okay|confirm(ed)?|go ahead|place( it| the order)?|order it|do it|haan?|han|ji|theek hai|thik hai|kar do|chalo)\b/i;
 const NO = /\b(no|nah|nahi|wait|stop|cancel|change|don'?t|instead)\b/i;
 
+// just "yes"/"ok", no dish named
+const bareYes = (t: string) => isAffirmative(t) && t.trim().split(/\s+/).length <= 3;
+// genie's last message listed a few options to pick from ("Mysore Masala Dosa – ₹343 ... Medu Vada – ₹286")
+export function offeredChoices(t: string) {
+  // ...or asked them to pick ("Which of those would you like?")
+  if (/\bwhich\b[^?.!]*\?/i.test(t)) return true;
+  return (t.match(/₹\s?\d/g) ?? []).length >= 2 && !/total|subtotal/i.test(t);
+}
+
 export function isAffirmative(text: string) {
   return YES.test(text) && !NO.test(text);
 }
@@ -97,6 +106,9 @@ function ownTotal(p: { total: number; delivery_fee: number; items: { line_total:
 }
 
 // "also add", "and a coke", "with it", "plus", "aur", "bhi"...
+// "clear my items", "empty the cart", "remove all my dishes", "start over": handled in code (fix for group orders,
+// where the model kept removing one dish or refusing)
+const CLEAR_MINE = /\b(clear|empty|remove|delete|drop|hatao)\s+(all\s+(of\s+)?)?(my|the)\s+(items|dishes|stuff|food|things|cart)\b|\b(clear|empty)\s+(the\s+|my\s+)?cart\b|\bremove everything\b|\bstart over\b/i;
 const CLEARING = /\b(clear|empty|remove|delete|start over|start again|scrap|hatao|khali)\b/i;
 // "two dosas", "x3", "do plate"... anything that says how many
 const HOW_MANY = /\b(two|three|four|five|six|seven|eight|nine|ten|dozen|double|couple|do|teen|char|paanch|[2-9]|1[0-9])\b(?!\s*(rs|₹|min|minutes|km))|\bx\s?\d/i;
@@ -190,14 +202,36 @@ export async function runTurn(
   s.messages.push({ role: "user", content: text });
 
   const { client, defs, close } = await connectTools(user);
-  const system = systemPrompt(user, listOrders(user, 5), getCart(user));
+  let system = systemPrompt(user, listOrders(user, 5), getCart(user));
 
   let finished = false;
   let emptyRetried = false;
   let previewNudged = false;
   let shown = ""; // text the user has seen this turn
   let placed: { order_id: number; total: number; restaurant: { name: string } } | null = null;
+  // set when the code held back a clear_cart; then genie can't add dishes nobody asked for in the same turn
+  let heldClear = false;
+  // a bare yes to "which of these would you like?" doesn't pick one: don't let the model pick for them
+  const lastSaid = [...s.messages].reverse().find((m: any) => m.role === "assistant" && typeof m.content === "string" && m.content)?.content ?? "";
+  const yesToAChoice = !s.pending && bareYes(text) && offeredChoices(String(lastSaid));
   try {
+    if (CLEAR_MINE.test(text) && getCart(user).items.some((i: any) => !i.added_by)) {
+      const id = "clear_" + s.turn;
+      emit({ type: "tool_call", id, name: "clear_cart", args: {} });
+      const res = (await client.callTool({ name: "clear_cart", arguments: {} })) as any;
+      const result = res.isError ? safeJson(res.content?.[0]?.text) : res.structuredContent;
+      emit({ type: "tool_result", id, name: "clear_cart", ok: !res.isError, result });
+      if (!res.isError) {
+        s.pending = null;
+        s.leftover = null;
+        emit({ type: "cart", cart: result });
+      }
+      s.messages.push({
+        role: "system",
+        content: `The user asked to clear their items, so clear_cart was already run for them. Result: ${JSON.stringify(compact(result))}. Tell them in a sentence what was removed and, if friends' dishes were kept, name them. Don't call clear_cart, add_to_cart or update_cart_item now.`,
+      });
+      system = systemPrompt(user, listOrders(user, 5), getCart(user));
+    }
     for (let step = 0; step < MAX_STEPS; step++) {
       const history = trimHistory(s.messages);
       const mark = shown.length;
@@ -316,6 +350,14 @@ export async function runTurn(
           const blocked = { error: "needs_user_request", message: "Not cleared: this is a group order with friends' dishes, and the user didn't ask to clear the cart. Suggest dishes from the group order's restaurant instead." };
           emit({ type: "tool_call", id: call.id, name, args });
           emit({ type: "tool_result", id: call.id, name, ok: false, result: { error: "needs_user_request", message: "Held back: the user didn't ask to clear the group cart" } });
+          s.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(blocked) });
+          heldClear = true;
+          continue;
+        }
+        if (name === "add_to_cart" && (heldClear || yesToAChoice)) {
+          const blocked = { error: "not_requested", message: "Not added: the user didn't pick this dish. Ask what they'd like from the group order's restaurant instead." };
+          emit({ type: "tool_call", id: call.id, name, args });
+          emit({ type: "tool_result", id: call.id, name, ok: false, result: { error: "not_requested", message: "Held back: the user didn't ask for this dish" } });
           s.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(blocked) });
           continue;
         }
