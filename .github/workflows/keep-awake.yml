@@ -1,0 +1,22 @@
+# pings the api so the free render instance doesn't fall asleep (or wakes it up if it did).
+# the server also pings itself; this is the backup for after a restart.
+name: keep api awake
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: ping /health
+        run: |
+          for i in 1 2 3; do
+            if curl -fsS -m 90 https://twiggy-api-i5lz.onrender.com/health; then exit 0; fi
+            sleep 20
+          done
+          echo "api didn't answer after 3 tries"
+          exit 1

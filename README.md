@@ -184,6 +184,8 @@ Latency is the whole conversation per intent, including the simulated "yes" turn
 - **api + mcp**: Docker, `render.yaml` included (Render → New → Blueprint → this repo, then set `LLM_API_KEY`). Any Docker host works, it just needs `PORT`. For Bedrock set `LLM_BASE_URL`/`LLM_MODEL` like in `.env.example` plus `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION` (an IAM user that can only call bedrock is enough).
 - **web**: Vercel, root directory `web`, env `NEXT_PUBLIC_API_URL=https://<your api host>`.
 
+Keeping it awake: on Render the server pings its own `/health` every 10 minutes (it uses `RENDER_EXTERNAL_URL`, which Render sets; `KEEP_AWAKE=off` turns it off), and `.github/workflows/keep-awake.yml` pings it every 10 minutes too, as a backup after restarts. One always-on service fits in Render's 750 free hours a month.
+
 Heads up: the free Render instance sleeps after ~15 min idle and its disk isn't persistent, so after it wakes up, accounts you made earlier (including "try a demo account" guests) and their orders are gone. The shared demo login (`demo@twiggy.app` / `twiggy123`) is recreated on every boot, so it always works.
 
 ## feature status
