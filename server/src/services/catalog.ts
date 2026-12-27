@@ -96,11 +96,17 @@ export function searchRestaurants(user: User, p: SearchParams) {
     cuisine = undefined;
   }
 
-  const results = [];
+  // first every query word has to match; if that finds nothing ("idli upma"), any one word is enough
+  let anyWord = false;
+  let results: any[] = [];
+  let hiddenReasons = new Map<string, number>();
+  let hidden = 0;
+  for (;;) {
+  results = [];
+  hiddenReasons = new Map<string, number>();
+  hidden = 0;
   // dishes that matched the search but were filtered out for this user's diet/allergens.
   // lets the agent say "all of them have soy" instead of "nothing found"
-  const hiddenReasons = new Map<string, number>();
-  let hidden = 0;
   for (const r of rows) {
     if (!r.is_open && !p.include_closed) continue;
     if (cuisine && !r.cuisine.toLowerCase().includes(cuisine)) continue;
@@ -120,7 +126,8 @@ export function searchRestaurants(user: User, p: SearchParams) {
       // every query word has to show up in the restaurant name, cuisine or dish name
       if (tokens.length) {
         const text = [...haystack, ...words(d.name)];
-        if (!tokens.every((t) => text.some((w) => w.startsWith(t)))) return false;
+        const hit = (t: string) => text.some((w) => w.startsWith(t));
+        if (anyWord ? !tokens.some(hit) : !tokens.every(hit)) return false;
       }
       const v = checkDish(d, user);
       if (!v.ok) {
@@ -140,6 +147,9 @@ export function searchRestaurants(user: User, p: SearchParams) {
       matching_dish_count: matching.length,
       top_matches: matching.slice(0, 3).map((d) => dishView(d, user, view.travel_minutes)),
     });
+  }
+  if (results.length || anyWord || tokens.length < 2) break;
+  anyWord = true;
   }
 
   results.sort((a, b) => b.rating - a.rating || a.eta_minutes - b.eta_minutes);

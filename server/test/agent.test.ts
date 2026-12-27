@@ -290,6 +290,34 @@ test("a new chat with a leftover cart starts fresh, unless the user says add", a
   assert.equal(getCart(v).items.length, 2);
 });
 
+test("a new chat never clears a friend's dish as a leftover", async () => {
+  const pick = db.prepare("SELECT id FROM dishes WHERE restaurant_id = 'R001' ORDER BY price LIMIT 3").all() as { id: string }[];
+  const host = newUser({ diet: "nonveg" });
+  const friend = newUser({ diet: "nonveg" });
+  addToCart(host, pick[0].id, 1);
+  const g = startGroup(host);
+  addGroupItem(g.code, friend, pick[1].id, 1);
+  script = [{ tool: ["add_to_cart", { dish_id: pick[2].id, quantity: 1 }] }, { text: "Added" }];
+  await turn(host, getSession(host.id), "get me something else");
+  const ids = getCart(host).items.map((i: any) => i.dish_id);
+  assert.ok(ids.includes(pick[1].id), "friend's dish is still there");
+});
+
+test("null filters from the model are dropped instead of failing the tool call", async () => {
+  const u = newUser();
+  script = [{ tool: ["search_restaurants", { query: "dosa", max_price: null, cuisine: null }] }, { text: "found some" }];
+  const t = await turn(u, getSession(u.id), "dosa");
+  const r = t.events.find((e) => e.type === "tool_result");
+  assert.ok(r.ok, JSON.stringify(r).slice(0, 200));
+});
+
+test("searching two dishes at once falls back to either one", () => {
+  const u = newUser({ diet: "veg" });
+  const both = searchRestaurants(u, { query: "idli upma" } as any);
+  assert.ok(both.count > 0);
+  assert.ok(both.count >= searchRestaurants(u, { query: "idli" } as any).count);
+});
+
 test("editing the cart after a preview needs a new preview", async () => {
   const u = newUser();
   const s = getSession(u.id);

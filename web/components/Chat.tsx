@@ -147,7 +147,11 @@ export default function Chat({ token, me, onProfile, onLogout }: Props) {
       });
     } catch (e: any) {
       failed = true;
-      patchLast((m) => ({ ...m, error: e.message || "Connection lost" }));
+      const msg = String(e?.message ?? "");
+      patchLast((m) => ({
+        ...m,
+        error: !msg || /failed to fetch|network|load failed|aborted/i.test(msg) ? "That didn't go through (connection dropped). Please try again." : msg,
+      }));
     } finally {
       clearInterval(watch);
       // the stream can also just end with nothing useful in it

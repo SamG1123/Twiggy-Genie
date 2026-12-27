@@ -79,12 +79,16 @@ export function addToCart(user: User, dishId: string, quantity = 1, replaceCart 
 
   tx(() => {
     if (replaceCart) {
-      // "start a new cart" means a new cart, even if the new dish is from the same restaurant
-      db.prepare("DELETE FROM cart_items WHERE user_id = ?").run(user.id);
+      // "start a new cart" means a new cart, even if the new dish is from the same restaurant.
+      // friends' dishes in a group order are theirs though, never wipe those
+      db.prepare("DELETE FROM cart_items WHERE user_id = ? AND added_by IS NULL").run(user.id);
     }
     const other = db
-      .prepare(`SELECT d.restaurant_id FROM cart_items c JOIN dishes d ON d.id = c.dish_id WHERE c.user_id = ? AND d.restaurant_id != ? LIMIT 1`)
-      .get(user.id, d.restaurant_id) as { restaurant_id: string } | undefined;
+      .prepare(`SELECT d.restaurant_id, c.added_by FROM cart_items c JOIN dishes d ON d.id = c.dish_id WHERE c.user_id = ? AND d.restaurant_id != ? LIMIT 1`)
+      .get(user.id, d.restaurant_id) as { restaurant_id: string; added_by: number | null } | undefined;
+    if (other?.added_by != null) {
+      throw new AppError("group_cart", `This is a group order from ${other.restaurant_id} and friends have added dishes, so new dishes have to come from the same restaurant.`, 409);
+    }
     if (other) {
       throw new AppError("cart_conflict", `Your cart has items from ${other.restaurant_id}. Pass replace_cart=true to start a new cart.`, 409);
     }

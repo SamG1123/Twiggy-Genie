@@ -52,6 +52,17 @@ test("replace_cart starts a fresh cart even from the same restaurant", () => {
   assert.deepEqual(c.items.map((i) => [i.dish_id, i.quantity]), [["D0010", 1]]);
 });
 
+test("replace_cart in a group order keeps the friends' dishes", () => {
+  const host = user({ diet: "nonveg", allergens: [] });
+  const friend = user({ diet: "nonveg", allergens: [] });
+  addToCart(host, "D0001", 1);
+  const g = startGroup(host);
+  addGroupItem(g.code, friend, "D0002", 1);
+  const c = addToCart(host, "D0010", 1, true);
+  assert.deepEqual(c.items.map((i) => i.dish_id).sort(), ["D0002", "D0010"]);
+  assert.ok(c.items.find((i) => i.dish_id === "D0002")!.added_by);
+});
+
 test("the host's own rules still apply to the host", () => {
   const { host } = setup();
   assert.throws(() => addToCart(host, "D0002"), /veg/i);
