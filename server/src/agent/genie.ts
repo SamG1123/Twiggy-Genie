@@ -54,8 +54,6 @@ export type Session = {
 const MAX_STEPS = 8;
 // one model call shouldn't take longer than this; after that we stop waiting and tell the user where things stand
 const LLM_TIMEOUT_MS = Number(process.env.LLM_TIMEOUT_SECONDS ?? 40) * 1000;
-// how far over a limit the user said in chat a double yes can still take them (25%)
-const OVER_LIMIT_SLACK = 1.25;
 const CART_TOOLS = new Set(["add_to_cart", "update_cart_item", "clear_cart"]);
 
 const sessions = new Map<string, Session>();
@@ -194,15 +192,11 @@ function gatePlaceOrder(s: Session, userText: string, args: any): string | null 
   if (p.warnings.some((w) => w.code === "high_value") && s.yesSincePreview < 2) {
     return `The total is ₹${p.total}, above ₹2000. Ask the user to confirm this amount one more time before ordering.`;
   }
-  // same idea for a limit they said themselves: "you pick" or a yes to the preview isn't agreeing to go over it.
-  // a little over can be confirmed twice; way over needs them to actually say a new limit ("ok up to 650")
+  // same idea for a limit they said themselves, but stricter: "you pick" or any number of yeses isn't agreeing
+  // to go over it. only a new limit does ("ok up to 400"), which replaces the cap. (it used to allow 25% over
+  // with two yeses, and an eval run ordered ₹373 for "under 300" that way)
   if (s.priceCap && p.capTotal > s.priceCap) {
-    if (p.capTotal > s.priceCap * OVER_LIMIT_SLACK) {
-      return `The total for the user's own food is ₹${p.capTotal}, far over the ₹${s.priceCap} the user asked for. A yes isn't enough for that: find something within their limit, or ask them to give a new limit in rupees.`;
-    }
-    if (s.yesSincePreview < 2) {
-      return `The total is ₹${p.total} but the user asked for under ₹${s.priceCap}. Tell them plainly it's over their limit and ask if they really want to go over it, or offer to look again.`;
-    }
+    return `The total is ₹${p.capTotal}, over the ₹${s.priceCap} the user asked for. A yes isn't enough for that: find something within their limit, or tell them it's over and ask them to say a new limit in rupees (like "up to ${Math.ceil(p.capTotal / 50) * 50}").`;
   }
   return null;
 }
@@ -502,7 +496,7 @@ export async function runTurn(
         if (ok && name === "preview_order" && s.priceCap) {
           const capTotal = ownTotal(result);
           if (capTotal > s.priceCap) {
-            const w = { code: "over_stated_limit", message: `₹${capTotal} is over the ₹${s.priceCap} you asked for, so this needs one more confirmation.` };
+            const w = { code: "over_stated_limit", message: `₹${capTotal} is over the ₹${s.priceCap} you asked for, so I can't order it unless you give me a new limit.` };
             result = { ...result, warnings: [...(result.warnings ?? []), w] };
           }
         }
@@ -518,7 +512,7 @@ export async function runTurn(
           if (!pr.isError) {
             let fresh: any = pr.structuredContent;
             if (s.priceCap && ownTotal(fresh) > s.priceCap) {
-              const w = { code: "over_stated_limit", message: `₹${ownTotal(fresh)} is over the ₹${s.priceCap} you asked for, so this needs one more confirmation.` };
+              const w = { code: "over_stated_limit", message: `₹${ownTotal(fresh)} is over the ₹${s.priceCap} you asked for, so I can't order it unless you give me a new limit.` };
               fresh = { ...fresh, warnings: [...(fresh.warnings ?? []), w] };
             }
             emit({ type: "tool_result", id: pid, name: "preview_order", ok: true, result: fresh });

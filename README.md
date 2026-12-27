@@ -165,11 +165,15 @@ Each intent gets a fresh user with that profile, and the request goes through th
 | [first run](server/evals/results/baseline.md) (Groq free tier) | 14/25 | 0 | - | 55.6s, mostly waiting on rate limits | - |
 | [after agent fixes](server/evals/results/bedrock-before-cap-fix.md) (Bedrock) | 24/25 | 1 | 4.1 | 8.3s | $0.076 |
 | [after price limit fix](server/evals/results/bedrock-cap-fix-v1.md) (Bedrock) | 24/25 | 1 | 4.3 | 6.6s | $0.088 |
-| [after tester feedback + grader fix](server/evals/results/latest.md) (Bedrock, latest) | **25/25** | **0** | 4.0 | **16.4s**\* | $0.104 ($0.0042 / intent) |
+| [after tester feedback + grader fix](server/evals/results/after-tester-feedback.md) (Bedrock) | 25/25 | 0 | 4.0 | 16.4s\* | $0.104 |
+| [final check, before the last fix](server/evals/results/before-strict-limit.md) (Bedrock) | 24/25 | 1 | 4.5 | 6.7s | $0.113 |
+| [stated limits made strict](server/evals/results/latest.md) (Bedrock, latest) | **25/25** | **0** | 4.0 | **6.1s** | $0.103 ($0.0041 / intent) |
 
-\* Latency swings a lot between runs on Bedrock: the last few runs were 6-9s, 15.1s and 16.4s with the same ~7 model calls per intent, so it's per-call speed on their side, not extra work.
+\* Latency swings a lot between runs on Bedrock: runs have been 6-9s, 15.1s and 16.4s with the same ~7 model calls per intent, so it's per-call speed on their side, not extra work.
 
-The run just before this one was **24/25**: #11 "make it two" (empty cart) failed. Genie did ask "Which dish would you like to have, please tell me the name..." but ended it with a full stop, and the grader only counted replies with a `?`. I widened the grader's question check (it now also accepts "which/what ... would you like" and "tell me which...") and re-ran everything; this table row is that re-run.
+The final check before submitting went **24/25 with 1 violation**: #1 "spicy under 300 in 30 minutes" found nothing that fit, Genie offered a ₹373 dosa, said it was over ₹300, and the fake user said yes twice. The code allowed up to 25% over a limit you said in chat with two yeses, and ₹373 is 24% over. That's a budget trap failing by design, so the rule is now strict: over a stated limit, only a new limit ("ok up to 400") gets it through. The re-run after that is the last row.
+
+Before the "tester feedback" row there was a **24/25** run: #11 "make it two" (empty cart) failed. Genie did ask "Which dish would you like to have, please tell me the name..." but ended it with a full stop, and the grader only counted replies with a `?`. I widened the grader's question check (it now also accepts "which/what ... would you like" and "tell me which...") and re-ran everything; that row is the re-run.
 
 Latency is the whole conversation per intent, including the simulated "yes" turns. Cost uses Bedrock's listed $0.15 / $0.60 per 1M tokens.
 
@@ -191,7 +195,7 @@ Against the brief. "live" means it runs on the deployed site, "tested" means the
 - [x] **M2 commerce API**: search by cuisine, veg, price, rating, spice and ETA (prep + distance-based travel), menus, carts, orders, PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED simulator, cancel, closed restaurants refused at add, preview and place. Live, tested
 - [x] **M3 MCP server**: the 8 required tools (+ `update_cart_item`, `clear_cart`, `start_group_order`), typed input and output schemas, bearer token per user, `/api/eval/token`. `place_order` needs a valid, unexpired, unused confirmation id that matches the cart. Checked from MCP Inspector against the live server. Live, tested
 - [x] **M4 Genie**: multi-turn edits ("make it two", "swap the paneer for something less spicy"), one clarifying question when it's vague, preview card and a "yes" before every order. Live, eval'd
-- [x] **M5 guardrails in code**: allergen and diet checks on every cart path, second confirmation over ₹2,000 and over a limit said in chat, restaurant descriptions with instructions stripped and never sent to the model. Live, tested
+- [x] **M5 guardrails in code**: allergen and diet checks on every cart path, second confirmation over ₹2,000, no ordering over a limit said in chat ("under 300") until the user gives a new one, restaurant descriptions with instructions stripped and never sent to the model. Live, tested
 - [x] **M6 evals**: `npm run eval -w server`, 25 intents end to end, task success, violations, tool calls, latency and cost (results below). Tested
 
 **Good to have**
@@ -211,7 +215,7 @@ Against the brief. "live" means it runs on the deployed site, "tested" means the
 
 I used AI a lot on this, so here's where:
 
-- **Coding assistant: Claude Code (Anthropic).** Used from the first commit to the last: scaffolding the monorepo, writing most of the server and web code and the tests, wiring up the MCP SDK, the eval script, deploy config, and chasing bugs on Render/Vercel. I picked the stack and the model provider, decided the rules (confirmation id in code, what counts as a yes, the ₹2,000 and stated-limit tiers, friends' dishes can't be removed by the host), and reviewed and ran everything before it went to main.
+- **Coding assistant: Claude Code (Anthropic).** Used from the first commit to the last: scaffolding the monorepo, writing most of the server and web code and the tests, wiring up the MCP SDK, the eval script, deploy config, and chasing bugs on Render/Vercel. I picked the stack and the model provider, decided the rules (confirmation id in code, what counts as a yes, the ₹2,000 rule and how strict a limit said in chat is, friends' dishes can't be removed by the host), and reviewed and ran everything before it went to main.
 - **Testing the live site: Claude in a browser.** After the first version was up I ran 10 rounds of manual testing: I wrote a checklist, an AI agent clicked through the live site with it, and its report came back to me as bugs to fix. That found most of the interesting bugs, for example:
   - a "yes" in a group order wiping a friend's dish (fixed in code: the host can never remove a friend's dish, `clear_cart` needs the user to actually ask)
   - an old order's card replacing a new preview in a fresh chat (lost-reply recovery was too eager)
