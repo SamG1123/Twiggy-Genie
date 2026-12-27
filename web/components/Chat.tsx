@@ -42,6 +42,14 @@ export default function Chat({ token, me, onProfile, onLogout }: Props) {
   const [orders, setOrders] = useState<Record<number, Order>>({});
   const bottom = useRef<HTMLDivElement>(null);
   const voice = useVoice((t) => send(t));
+  const [weather, setWeather] = useState<{ city: string; temp_c: number; label: string; kind: string } | null>(null);
+  const [weatherChips, setWeatherChips] = useState<string[]>([]);
+
+  useEffect(() => {
+    api<{ weather: typeof weather; chips: string[] }>("/api/weather", token)
+      .then((r) => { setWeather(r.weather); setWeatherChips(r.chips); })
+      .catch(() => {});
+  }, [token]);
 
   useEffect(() => {
     api<Cart>("/api/cart", token).then(setCart).catch(() => {});
@@ -225,8 +233,9 @@ export default function Chat({ token, me, onProfile, onLogout }: Props) {
                 <p className="muted">
                   I'll stick to your {me.diet} diet{me.allergens.length ? ` and avoid ${me.allergens.join(", ").replace(/_/g, " ")}` : ""}, and I'll always show you the cart before ordering.
                 </p>
+                {weather && <p className="muted weather">{weather.temp_c}°C and {weather.label} in {weather.city} right now</p>}
                 <div className="suggestions">
-                  {suggestions().map((s) => (
+                  {[...weatherChips, ...suggestions()].slice(0, 4).map((s) => (
                     <button key={s} className="chip" onClick={() => send(s)}>{s}</button>
                   ))}
                 </div>

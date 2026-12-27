@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { getWeather } from "../services/weather.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { User } from "../auth.js";
@@ -232,7 +233,8 @@ export async function runTurn(
   s.messages.push({ role: "user", content: text });
 
   const { client, defs, close } = await connectTools(user);
-  let system = systemPrompt(user, listOrders(user, 5), getCart(user));
+  const weather = await getWeather(user.city, user.lat, user.lng);
+  let system = systemPrompt(user, listOrders(user, 5), getCart(user), weather);
 
   let finished = false;
   let emptyRetried = false;
@@ -262,7 +264,7 @@ export async function runTurn(
         role: "system",
         content: `The user asked to clear their items, so clear_cart was already run for them. Result: ${JSON.stringify(compact(result))}. Tell them in a sentence what was removed and, if friends' dishes were kept, name them. Don't call clear_cart, add_to_cart or update_cart_item now.`,
       });
-      system = systemPrompt(user, listOrders(user, 5), getCart(user));
+      system = systemPrompt(user, listOrders(user, 5), getCart(user), weather);
     }
     for (let step = 0; step < MAX_STEPS; step++) {
       const history = trimHistory(s.messages);

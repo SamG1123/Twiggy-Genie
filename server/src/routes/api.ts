@@ -7,6 +7,7 @@ import { evalTokenInput, loginInput, profileInput, searchQuery, signupInput } fr
 import { getMenu, searchRestaurants } from "../services/catalog.js";
 import { addToCart, clearCart, getCart, setQuantity } from "../services/cart.js";
 import { cancelOrder, getOrder, listOrders, placeOrder, previewOrder } from "../services/orders.js";
+import { getWeather, WEATHER_CHIPS } from "../services/weather.js";
 import { addGroupItem, closeGroup, getGroup, removeGroupItem, startGroup } from "../services/groups.js";
 
 const router = Router();
@@ -60,6 +61,14 @@ router.post("/eval/token", h((req) => {
 router.use(requireUser);
 
 router.get("/me", h((req) => req.user));
+
+// weather for the user's city + a couple of chips for the welcome screen (null if open-meteo is down)
+router.get("/weather", (req, res, next) => {
+  const u = req.user!;
+  getWeather(u.city, u.lat, u.lng)
+    .then((weather) => res.json({ weather, chips: weather ? WEATHER_CHIPS[weather.kind] : [] }))
+    .catch(next);
+});
 router.patch("/me", h((req) => updateProfile(req.user!, profileInput.parse(req.body))));
 
 router.get("/restaurants", h((req) => {
