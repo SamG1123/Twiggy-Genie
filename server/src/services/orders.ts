@@ -59,9 +59,9 @@ export function placeOrder(user: User, confirmationId: string, acknowledgeWarnin
     const p = db.prepare("SELECT * FROM order_previews WHERE id = ? AND user_id = ?").get(confirmationId, user.id) as PreviewRow | undefined;
     if (!p) throw new AppError("invalid_confirmation", "Unknown confirmation id. Call preview_order first.", 403);
     if (p.used_at) throw new AppError("confirmation_used", "This confirmation id was already used.", 409);
-    if (p.expires_at < Date.now()) throw new AppError("confirmation_expired", "Confirmation expired. Call preview_order again.", 410);
+    if (p.expires_at < Date.now()) throw new AppError("confirmation_expired", "Confirmation expired. Call preview_order again.", 410, { user_message: "Preview expired, making a new one" });
     if (p.cart_hash !== cartHash(user.id)) {
-      throw new AppError("cart_changed", "Cart changed since the preview. Call preview_order again and re-confirm with the user.", 409);
+      throw new AppError("cart_changed", "Cart changed since the preview. Call preview_order again and re-confirm with the user.", 409, { user_message: "Cart changed since the preview" });
     }
     const warnings: Warning[] = JSON.parse(p.warnings);
     if (warnings.length && !acknowledgeWarnings) {

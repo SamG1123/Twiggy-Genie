@@ -28,7 +28,7 @@ const uid = () => Math.random().toString(36).slice(2);
 function suggestions() {
   const h = new Date().getHours();
   if (h < 11) return ["Something light for breakfast", "Masala dosa under ₹350", "Idli or upma, not spicy"];
-  if (h < 16) return ["A filling lunch under ₹300", "Biryani that arrives in 40 min", "Healthy bowl, not spicy"];
+  if (h < 16) return ["A filling lunch under ₹300", "Something that arrives in 30 min", "A rice dish, not spicy"];
   if (h < 19) return ["Evening snacks under ₹150", "Something spicy, quick", "A dessert under ₹150"];
   return ["Order something spicy under ₹300 that arrives in 30 minutes", "Dinner for two under ₹700", "Paneer something, mild"];
 }
@@ -304,8 +304,11 @@ export const pretty = (s: string) => s.replace(/_/g, " ").toLowerCase();
 function renderText(text: string) {
   return text.split("\n").map((line, i) => {
     const bullet = /^\s*[-*•]\s+/.test(line);
-    const parts = line.replace(/^\s*[-*•]\s+/, "").split(/(\*\*[^*]+\*\*)/g);
-    const content = parts.map((p, j) => (p.startsWith("**") && p.endsWith("**") ? <strong key={j}>{p.slice(2, -2)}</strong> : <span key={j}>{p}</span>));
+    const parts = line.replace(/^\s*[-*•]\s+/, "").split(/(\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/g);
+    const content = parts.map((p, j) =>
+      p.startsWith("**") && p.endsWith("**") && p.length > 4 ? <strong key={j}>{p.slice(2, -2)}</strong>
+      : p.length > 2 && p.startsWith("*") && p.endsWith("*") ? <em key={j}>{p.slice(1, -1)}</em>
+      : <span key={j}>{p}</span>);
     return bullet ? <div key={i} className="li">• {content}</div> : <div key={i}>{content.length ? content : "\u00a0"}</div>;
   });
 }
