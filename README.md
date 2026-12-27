@@ -155,7 +155,9 @@ Each intent gets a fresh user with that profile, and the request goes through th
 | [first run](server/evals/results/baseline.md) (Groq free tier) | 14/25 | 0 | - | 55.6s, mostly waiting on rate limits | - |
 | [after agent fixes](server/evals/results/bedrock-before-cap-fix.md) (Bedrock) | 24/25 | 1 | 4.1 | 8.3s | $0.076 |
 | [after price limit fix](server/evals/results/bedrock-cap-fix-v1.md) (Bedrock) | 24/25 | 1 | 4.3 | 6.6s | $0.088 |
-| [after tester feedback + grader fix](server/evals/results/latest.md) (Bedrock, latest) | **25/25** | **0** | 4.1 | **8.8s** | $0.107 ($0.0043 / intent) |
+| [after tester feedback + grader fix](server/evals/results/latest.md) (Bedrock, latest) | **25/25** | **0** | 4.0 | **15.1s**\* | $0.113 ($0.0045 / intent) |
+
+\* same number of model calls per intent as the earlier runs (7.1), Bedrock was just slower per call that day (~1.7s vs ~0.9s). Earlier runs on the same code path were 6-9s.
 
 Latency is the whole conversation per intent, including the simulated "yes" turns. Cost uses Bedrock's listed $0.15 / $0.60 per 1M tokens.
 

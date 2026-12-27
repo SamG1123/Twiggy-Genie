@@ -14,6 +14,7 @@ const { getMenu, searchRestaurants } = await import("../src/services/catalog.js"
 const { addToCart } = await import("../src/services/cart.js");
 const { startGroup, addGroupItem } = await import("../src/services/groups.js");
 const { systemPrompt } = await import("../src/agent/prompt.js");
+const { offeredChoices } = await import("../src/agent/genie.js");
 const { getCart } = await import("../src/services/cart.js");
 const { db } = await import("../src/db.js");
 
@@ -368,6 +369,59 @@ test("a vague yes can't clear a group cart, an explicit 'clear my items' can", a
   script = [{ tool: ["clear_cart", {}] }, { text: "ok" }];
   await turn(host, s, "clear my items");
   assert.deepEqual(getCart(host).items.map((i: any) => i.dish_id), [pick[1].id]);
+});
+
+function groupSetup() {
+  const pick = db.prepare("SELECT id FROM dishes WHERE restaurant_id = 'R001' ORDER BY price LIMIT 3").all() as { id: string }[];
+  const host = newUser({ diet: "nonveg" });
+  const friend = newUser({ diet: "nonveg" });
+  addToCart(host, pick[0].id, 1);
+  addToCart(host, pick[2].id, 1);
+  const g = startGroup(host);
+  addGroupItem(g.code, friend, pick[1].id, 1);
+  return { host, friend, pick };
+}
+
+test("'clear my items' in a group order is done in code: all host dishes go, friends' stay", async () => {
+  const { host, pick } = groupSetup();
+  // the model would only remove one dish, the code clears first anyway
+  script = [{ tool: ["update_cart_item", { dish_id: pick[0].id, quantity: 0 }] }, { text: "Cleared your items" }];
+  const t = await turn(host, getSession(host.id), "clear my items");
+  assert.deepEqual(getCart(host).items.map((i: any) => i.dish_id), [pick[1].id]);
+  assert.ok(t.events.some((e) => e.type === "tool_call" && e.name === "clear_cart"));
+});
+
+test("after a held-back clear_cart, genie can't add a dish nobody asked for in that turn", async () => {
+  const { host } = groupSetup();
+  const before = getCart(host).total;
+  const other = db.prepare("SELECT id FROM dishes WHERE restaurant_id = 'R001' ORDER BY price DESC LIMIT 1").get() as { id: string };
+  script = [{ tool: ["clear_cart", {}] }, { tool: ["add_to_cart", { dish_id: other.id, quantity: 1 }] }, { text: "ok" }];
+  await turn(host, getSession(host.id), "yes");
+  assert.equal(getCart(host).total, before);
+});
+
+test("adding from another restaurant in a group order explains the rule and names the friend's dish", () => {
+  const { host } = groupSetup();
+  const far = db.prepare("SELECT d.id FROM dishes d JOIN restaurants r ON r.id = d.restaurant_id WHERE r.id != 'R001' AND r.is_open = 1 AND r.city = (SELECT city FROM restaurants WHERE id = 'R001') AND d.veg_type = 'veg' AND d.allergens = '[]' LIMIT 1").get() as { id: string };
+  assert.throws(() => addToCart(host, far.id, 1, true), (e: any) => e.code === "group_cart" && /added by/.test(e.message) && /don't offer/.test(e.message));
+  assert.equal(getCart(host).items.length, 3, "replace_cart rolled back, nothing removed");
+});
+
+test("a bare yes to a list of options doesn't add one of them", async () => {
+  const pick = db.prepare("SELECT id FROM dishes WHERE restaurant_id = 'R001' ORDER BY price LIMIT 2").all() as { id: string }[];
+  const u = newUser({ diet: "nonveg" });
+  const s = getSession(u.id);
+  script = [{ text: "From Chaat Hub 1: Masala Dosa – ₹343, Medu Vada – ₹286, Idli – ₹272. Which one would you like?" }];
+  await turn(u, s, "something south indian");
+  script = [{ tool: ["add_to_cart", { dish_id: pick[0].id, quantity: 1 }] }, { text: "Which one?" }];
+  await turn(u, s, "yes");
+  assert.equal(getCart(u).items.length, 0);
+  // naming one is fine
+  script = [{ tool: ["add_to_cart", { dish_id: pick[0].id, quantity: 1 }] }, { text: "Added" }];
+  await turn(u, s, "the medu vada");
+  assert.equal(getCart(u).items.length, 1);
+  assert.ok(offeredChoices("Which of those dishes would you like to add?"));
+  assert.ok(!offeredChoices("Total ₹343 + ₹30 delivery. Shall I place it?"));
 });
 
 test("editing the cart after a preview needs a new preview", async () => {
