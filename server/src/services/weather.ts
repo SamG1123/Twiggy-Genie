@@ -4,6 +4,7 @@
 export type Weather = { city: string; temp_c: number; kind: "rain" | "hot" | "cold" | "pleasant"; label: string };
 
 const TTL = 30 * 60 * 1000;
+const FAIL_TTL = 2 * 60 * 1000; // don't sit on a failure for half an hour
 const cache = new Map<string, { at: number; w: Weather | null }>();
 
 const off = () => process.env.WEATHER === "off" || !!process.env.NODE_TEST_CONTEXT;
@@ -23,11 +24,11 @@ const LABEL = { rain: "raining", hot: "hot", cold: "chilly", pleasant: "pleasant
 export async function getWeather(city: string, lat: number, lng: number): Promise<Weather | null> {
   if (off()) return null;
   const hit = cache.get(city);
-  if (hit && Date.now() - hit.at < TTL) return hit.w;
+  if (hit && Date.now() - hit.at < (hit.w ? TTL : FAIL_TTL)) return hit.w;
   let w: Weather | null = null;
   try {
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(2)}&longitude=${lng.toFixed(2)}&current=temperature_2m,precipitation,weather_code`;
-    const r = await fetch(url, { signal: AbortSignal.timeout(2500) });
+    const r = await fetch(url, { signal: AbortSignal.timeout(4000) });
     if (r.ok) {
       const c = ((await r.json()) as any).current;
       if (c && typeof c.temperature_2m === "number") {
@@ -35,8 +36,10 @@ export async function getWeather(city: string, lat: number, lng: number): Promis
         w = { city, temp_c: Math.round(c.temperature_2m), kind, label: LABEL[kind] };
       }
     }
-  } catch {
+    else console.warn(`weather: open-meteo ${r.status}`);
+  } catch (e) {
     // no weather, no problem
+    console.warn(`weather: ${(e as Error).message}`);
   }
   cache.set(city, { at: Date.now(), w });
   return w;
