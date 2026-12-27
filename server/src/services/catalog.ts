@@ -183,9 +183,15 @@ export function getMenu(user: User, restaurantId: string, includeUnsafe = false,
     }
     return true;
   });
+  // nothing matched: hand back a few real dishes so there's something true to suggest (genie made some up once)
+  const alternatives =
+    !filtered.length && (words.length || f.max_spice != null || f.max_price != null)
+      ? [...safe].sort((a, b) => b.rating - a.rating).slice(0, 4)
+      : undefined;
   return {
     restaurant: view,
     dishes: filtered,
     hidden_unsafe_count: includeUnsafe ? 0 : dishes.length - safe.length,
+    ...(alternatives ? { alternatives, note: `No dish on ${r.name}'s menu matches that. These are real dishes from it; only suggest these.` } : {}),
   };
 }
