@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 
 const { seedIfEmpty } = await import("../src/seed.js");
 const { createUser } = await import("../src/auth.js");
-const { getCart, addToCart, setQuantity } = await import("../src/services/cart.js");
+const { getCart, addToCart, setQuantity, clearCart } = await import("../src/services/cart.js");
 const { previewOrder, placeOrder } = await import("../src/services/orders.js");
 const { startGroup, getGroup, addGroupItem, removeGroupItem, closeGroup } = await import("../src/services/groups.js");
 
@@ -61,6 +61,19 @@ test("replace_cart in a group order keeps the friends' dishes", () => {
   const c = addToCart(host, "D0010", 1, true);
   assert.deepEqual(c.items.map((i) => i.dish_id).sort(), ["D0002", "D0010"]);
   assert.ok(c.items.find((i) => i.dish_id === "D0002")!.added_by);
+});
+
+test("the host can't clear or remove a friend's dish", () => {
+  const host = user({ diet: "nonveg", allergens: [] });
+  const friend = user({ diet: "nonveg", allergens: [] });
+  addToCart(host, "D0001", 1);
+  const g = startGroup(host);
+  addGroupItem(g.code, friend, "D0002", 1);
+  const c: any = clearCart(host);
+  assert.deepEqual(c.items.map((i: any) => i.dish_id), ["D0002"]);
+  assert.match(c.note, /kept what friends added/);
+  assert.throws(() => setQuantity(host, "D0002", 0), /Only they can remove it/);
+  assert.equal(setQuantity(host, "D0002", 2).items[0].quantity, 2);
 });
 
 test("the host's own rules still apply to the host", () => {

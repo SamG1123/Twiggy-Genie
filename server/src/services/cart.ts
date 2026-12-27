@@ -112,6 +112,10 @@ export function setQuantity(user: User, dishId: string, quantity: number) {
     | { added_by: number | null }
     | undefined;
   if (!inCart) throw new AppError("not_in_cart", `${d.name} isn't in your cart`, 404);
+  if (quantity === 0 && inCart.added_by && inCart.added_by !== user.id) {
+    const who = getUser(inCart.added_by);
+    throw new AppError("friends_dish", `${d.name} was added by ${who?.name ?? "a friend"} in the group order. Only they can remove it, from their link.`, 409);
+  }
 
   if (quantity === 0) {
     db.prepare("DELETE FROM cart_items WHERE user_id = ? AND dish_id = ?").run(user.id, d.id);
@@ -125,6 +129,13 @@ export function setQuantity(user: User, dishId: string, quantity: number) {
 }
 
 export function clearCart(user: User) {
-  db.prepare("DELETE FROM cart_items WHERE user_id = ?").run(user.id);
-  return getCart(user);
+  // friends' dishes in a group order are theirs: clearing only removes the host's own
+  db.prepare("DELETE FROM cart_items WHERE user_id = ? AND added_by IS NULL").run(user.id);
+  const cart = getCart(user);
+  const kept = cart.items.filter((i) => i.added_by);
+  if (!kept.length) return cart;
+  return {
+    ...cart,
+    note: `Removed your own dishes but kept what friends added to the group order (${kept.map((i) => `${i.quantity}x ${i.name} from ${i.added_by}`).join(", ")}). Only they can remove those, and new dishes have to come from ${cart.restaurant?.name}.`,
+  };
 }

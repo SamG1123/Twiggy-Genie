@@ -97,6 +97,9 @@ function ownTotal(p: { total: number; delivery_fee: number; items: { line_total:
 }
 
 // "also add", "and a coke", "with it", "plus", "aur", "bhi"...
+const CLEARING = /\b(clear|empty|remove|delete|start over|start again|scrap|hatao|khali)\b/i;
+// "two dosas", "x3", "do plate"... anything that says how many
+const HOW_MANY = /\b(two|three|four|five|six|seven|eight|nine|ten|dozen|double|couple|do|teen|char|paanch|[2-9]|1[0-9])\b(?!\s*(rs|₹|min|minutes|km))|\bx\s?\d/i;
 const ADDING = /\b(add|also|and|with|plus|too|more|another|extra|aur|bhi)\b/i;
 
 export function statedPriceCap(text: string): number | null {
@@ -307,6 +310,20 @@ export async function runTurn(
             clearedLeftovers = true;
           }
         }
+        // in a group order the model kept "switching restaurants" with clear_cart after a vague yes.
+        // only clear when the user actually said so
+        if (name === "clear_cart" && !CLEARING.test(text) && getCart(user).items.some((i: any) => i.added_by)) {
+          const blocked = { error: "needs_user_request", message: "Not cleared: this is a group order with friends' dishes, and the user didn't ask to clear the cart. Suggest dishes from the group order's restaurant instead." };
+          emit({ type: "tool_call", id: call.id, name, args });
+          emit({ type: "tool_result", id: call.id, name, ok: false, result: { error: "needs_user_request", message: "Held back: the user didn't ask to clear the group cart" } });
+          s.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(blocked) });
+          continue;
+        }
+        // same chat start, the dish they asked for is already sitting in the cart from before:
+        // "a dosa" means one dosa, not one more on top (the model kept bumping it to 2)
+        if (name === "update_cart_item" && s.leftover?.has(args.dish_id) && args.quantity > 1 && !ADDING.test(text) && !HOW_MANY.test(text)) {
+          args = { ...args, quantity: 1 };
+        }
         if (CART_TOOLS.has(name)) s.leftover = null;
 
         emit({ type: "tool_call", id: call.id, name, args });
@@ -322,6 +339,32 @@ export async function runTurn(
           }
         }
         emit({ type: "tool_result", id: call.id, name, ok, result });
+
+        // a friend changed the group cart between the preview and the yes: don't leave it to the model
+        // to re-preview (it showed an old total once), make the new preview here and show that card
+        if (!ok && name === "place_order" && result?.error === "cart_changed") {
+          const pid = call.id + "_repreview";
+          emit({ type: "tool_call", id: pid, name: "preview_order", args: {} });
+          const pr = (await client.callTool({ name: "preview_order", arguments: {} })) as any;
+          if (!pr.isError) {
+            let fresh: any = pr.structuredContent;
+            if (s.priceCap && ownTotal(fresh) > s.priceCap) {
+              const w = { code: "over_stated_limit", message: `₹${ownTotal(fresh)} is over the ₹${s.priceCap} you asked for, so this needs one more confirmation.` };
+              fresh = { ...fresh, warnings: [...(fresh.warnings ?? []), w] };
+            }
+            emit({ type: "tool_result", id: pid, name: "preview_order", ok: true, result: fresh });
+            s.pending = { id: fresh.confirmation_id, total: fresh.total, capTotal: ownTotal(fresh), warnings: fresh.warnings, turn: s.turn };
+            s.yesSincePreview = 0;
+            emit({ type: "preview", preview: fresh });
+            result = {
+              error: "cart_changed",
+              message: "Nothing was ordered: the cart changed since the user said yes (in a group order, a friend added or removed something). A NEW preview was made and is already shown to the user. Tell them what changed and the new total from this preview, and ask again. Don't call preview_order or place_order now.",
+              new_preview: fresh,
+            };
+          } else {
+            emit({ type: "tool_result", id: pid, name: "preview_order", ok: false, result: safeJson(pr.content?.[0]?.text) });
+          }
+        }
         s.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(compact(result)) });
 
         if (!ok) continue;
