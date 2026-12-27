@@ -5,6 +5,7 @@ export type Weather = { city: string; temp_c: number; kind: "rain" | "hot" | "co
 
 const TTL = 30 * 60 * 1000;
 const FAIL_TTL = 2 * 60 * 1000; // don't sit on a failure for half an hour
+export let lastWeatherError: string | null = null;
 const cache = new Map<string, { at: number; w: Weather | null }>();
 
 const off = () => process.env.WEATHER === "off" || !!process.env.NODE_TEST_CONTEXT;
@@ -36,11 +37,13 @@ export async function getWeather(city: string, lat: number, lng: number): Promis
         w = { city, temp_c: Math.round(c.temperature_2m), kind, label: LABEL[kind] };
       }
     }
-    else console.warn(`weather: open-meteo ${r.status}`);
+    else lastWeatherError = `open-meteo ${r.status}: ${(await r.text()).slice(0, 120)}`;
   } catch (e) {
     // no weather, no problem
-    console.warn(`weather: ${(e as Error).message}`);
+    lastWeatherError = (e as Error).message;
   }
+  if (w) lastWeatherError = null;
+  else if (lastWeatherError) console.warn(`weather: ${lastWeatherError}`);
   cache.set(city, { at: Date.now(), w });
   return w;
 }
