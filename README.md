@@ -127,6 +127,10 @@ POST /api/groups {restaurant_id?}   GET /api/groups/:code   POST /api/groups/:co
 DELETE /api/groups/:code/items/:dishId   DELETE /api/groups/:code
 ```
 
+## time + weather suggestions
+
+The welcome chips change with the time of day (breakfast, lunch, snacks, dinner). The server also pulls the current weather for your city from [open-meteo](https://open-meteo.com) (free, no key; only the city's coordinates go out, cached 30 min). If it's raining, hot or chilly you get a couple of extra chips ("Pav bhaji, it's raining") and Genie gets a one-line hint for open-ended asks like "suggest something". It never overrides diet, allergens or budget, and if open-meteo is down it just skips it. `GET /api/weather` returns what it saw. Set `WEATHER=off` to turn it off.
+
 ## group orders
 
 Hit "order with friends" under the cart (or tell Genie "start a group order"). You get a link like `/g/3f9a1c07e2`. Friends open it, log in (or use the demo button), and add dishes from the same restaurant straight into your cart. The cart shows who added what and refreshes on its own.
@@ -185,3 +189,4 @@ Heads up: the free Render instance sleeps after ~15 min idle and its disk isn't 
 - [x] ARCHITECTURE.md
 - [x] deploy (render + vercel)
 - [x] group orders from a shared link
+- [x] time of day + weather suggestions (open-meteo, no key needed)

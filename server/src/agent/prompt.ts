@@ -1,5 +1,6 @@
 import type { User } from "../auth.js";
 import { cancelWindowSeconds } from "../services/orders.js";
+import { WEATHER_HINT, type Weather } from "../services/weather.js";
 
 type PastOrder = { restaurant: { id: string; name: string }; items: { name: string; quantity: number }[]; status: string };
 
@@ -27,7 +28,14 @@ function groupLine(cart?: CartSummary) {
 - GROUP ORDER IN PROGRESS from ${cart.restaurant.name} (${cart.restaurant.id}). Friends' dishes: ${theirs.map((i) => `${i.name} (${i.added_by})`).join(", ")}. Only dishes from ${cart.restaurant.name} can be added. You can't replace, clear or switch this cart to another restaurant, so never offer or promise that. If the user asks for a dish from somewhere else, say so in one sentence and suggest real dishes from get_menu(${cart.restaurant.id}).`;
 }
 
-export function systemPrompt(user: User, pastOrders: PastOrder[], cart?: CartSummary) {
+function weatherLine(w?: Weather | null) {
+  if (!w) return "";
+  const hint = WEATHER_HINT[w.kind];
+  // only a hint for open-ended asks. diet, allergens and budget still win
+  return `\n- weather in ${w.city}: ${w.temp_c}°C, ${w.label}${hint ? ` (${hint}; use it only to suggest when the user is open to ideas, never to override what they asked for)` : ""}`;
+}
+
+export function systemPrompt(user: User, pastOrders: PastOrder[], cart?: CartSummary, weather?: Weather | null) {
   const usual = pastOrders
     .filter((o) => o.status !== "CANCELLED")
     .slice(0, 3)
@@ -42,7 +50,7 @@ User profile (trust this, it comes from their account):
 - diet: ${user.diet}
 - allergens: ${user.allergens.length ? user.allergens.join(", ") : "none"}
 - default budget: ₹${user.budget}
-- local time: ${timeOfDay()}
+- local time: ${timeOfDay()}${weatherLine(weather)}
 - cart right now: ${cartLine(cart)}${groupLine(cart)}
 ${usual ? `Recent orders (you can offer "your usual"):\n${usual}` : "No past orders."}
 

@@ -49,3 +49,12 @@ test("injected descriptions in the dataset get cleaned", () => {
   const r041 = sanitizeDescription(restaurants.find((r) => r.id === "R041")!.description);
   assert.equal(r041.text, "North Indian favourites in Pune, cooked fresh.");
 });
+
+test("weather classify", async () => {
+  const { classify } = await import("../src/services/weather.js");
+  assert.equal(classify(26, 61, 0), "rain");
+  assert.equal(classify(36, 0, 0), "hot");
+  assert.equal(classify(15, 1, 0), "cold");
+  assert.equal(classify(25, 2, 0), "pleasant");
+  assert.equal(classify(25, 3, 1.2), "rain");
+});
