@@ -129,16 +129,16 @@ Friends' dishes go into the host's own `cart_items` with `added_by` set, instead
 - **Rules in code, not in the prompt.** Anything that would hurt if the model got it wrong (allergens, diet, confirmation, big orders, a friend's dish) is checked in `rules.ts`, the services or the gate in `genie.ts`. The prompt only steers style and when to ask. Cost: more code, and some checks in `genie.ts` read the user's words with regexes ("clear my items", "yes", "under 150"). Those can miss phrasings, so they're written to fail closed: if a yes isn't recognised, Genie asks again instead of ordering.
 - **One MCP server for everyone.** Genie talks to the same MCP tools as Claude Desktop does (in-memory transport instead of HTTP). That's a bit slower than calling services directly, but it means Genie can't do anything an outside client can't, and every guardrail gets exercised by our own UI.
 - **Stateless MCP.** A new MCP server per request, auth from the bearer token. No session state on the server to lose or leak between users. Cost: rebuilding the tool list each request (cheap).
-- **SQLite (`node:sqlite`).** Zero setup and no native modules, but a single instance and, on Render's free plan, a disk that gets wiped on restart. Fine for a demo; the schema is plain SQL.
+- **SQLite (`node:sqlite`).** Zero setup and no native modules, but a single instance. On EC2 the file lives on a Docker volume, so it survives restarts and redeploys. The schema is plain SQL if it ever needs Postgres.
 - **Any OpenAI-compatible model** instead of a vendor SDK. Swapping Groq for Bedrock was an env change (plus SigV4 signing). Cost: no provider-specific features like prompt caching.
 - **Friends' dishes live in the host's cart** (`added_by`) instead of a separate group cart, so checkout, cart hashing and the confirmation id work unchanged. Cost: one restaurant and one delivery city per group.
 - **Simulated time.** The lifecycle runs on a scaled clock with a 20s hold in PLACED, so a demo shows every status in a couple of minutes and you can still hit cancel by hand.
-- **Free hosting** (Render + Vercel). Costs nothing, but the API sleeps after 15 min and takes ~1 min to wake, and Render's shared IPs can use up open-meteo's free quota (hence the wttr.in fallback).
+- **One small EC2 box** (t2.micro, free tier) instead of a managed service. Always on, data persists, Bedrock through the instance role, HTTPS via Caddy on an sslip.io hostname, redeploys from a 5-minute cron. Cost: it's one machine, no autoscaling or zero-downtime deploys (a redeploy restarts the api for a few seconds). It started on Render's free plan, which slept after 15 minutes and wiped the disk; the web app stays on Vercel.
 
 ## known limits
 
 - Genie chat history is in memory. Carts and orders are in the db, so a restart only loses the conversation
 - `open_hours` isn't used, only `is_open`
 - single restaurant per cart, delivery only inside your city
-- on the free Render plan the disk isn't persistent: the sqlite file is wiped whenever the instance restarts (it sleeps after ~15 min idle) or redeploys. It reseeds the restaurants and the shared demo login on boot, but sign-ups, guest accounts, carts and orders are gone. Fix is a Render disk (paid) or pointing the db at a hosted Postgres/libSQL; the schema is plain SQL so it'd move over
+- one EC2 instance: if it dies, the api is down until it's replaced, and the sqlite volume is on that instance's disk (no backups). Good enough for a demo, not for real orders
 - one model call is capped at 40s (`LLM_TIMEOUT_SECONDS`). If it times out after an order went through, Genie says the order is placed instead of hanging, and the web app double checks `/api/orders` whenever a reply breaks off

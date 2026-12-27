@@ -4,9 +4,9 @@ Order food from any MCP client (Claude Desktop, Cursor, Inspector...) or from Ge
 
 **Live:**
 - Genie (web): https://twiggy-genie-sigma-seven.vercel.app
-- API: https://twiggy-api-i5lz.onrender.com (free Render instance, so the first request after it's been idle can take ~30s to wake up)
-- MCP endpoint: `https://twiggy-api-i5lz.onrender.com/mcp`
-- test token: `curl -X POST https://twiggy-api-i5lz.onrender.com/api/eval/token -H "content-type: application/json" -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'`
+- API: https://3-109-172-177.sslip.io (AWS EC2 in Mumbai, always on)
+- MCP endpoint: `https://3-109-172-177.sslip.io/mcp`
+- test token: `curl -X POST https://3-109-172-177.sslip.io/api/eval/token -H "content-type: application/json" -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'`
 
 ## test logins
 
@@ -57,7 +57,7 @@ Endpoint: `POST /mcp`, streamable HTTP, stateless, bearer token per user.
 MCP Inspector: `npx @modelcontextprotocol/inspector`, pick "Streamable HTTP", url `http://localhost:4000/mcp`, and add an `Authorization: Bearer <token>` header. Or from the CLI, which is how I checked the deployed one (search → menu → add → preview → place, fake and reused confirmation ids rejected):
 
 ```
-npx @modelcontextprotocol/inspector --cli https://twiggy-api-i5lz.onrender.com/mcp --transport http \
+npx @modelcontextprotocol/inspector --cli https://3-109-172-177.sslip.io/mcp --transport http \
   --header "Authorization: Bearer $TOKEN" --method tools/call --tool-name search_restaurants --tool-arg query=paneer
 ```
 
@@ -135,7 +135,7 @@ DELETE /api/groups/:code/items/:dishId   DELETE /api/groups/:code
 
 ## time + weather suggestions
 
-The welcome chips change with the time of day (breakfast, lunch, snacks, dinner). The server also pulls the current weather for your city from [open-meteo](https://open-meteo.com), or [wttr.in](https://wttr.in) if open-meteo is out of quota (Render shares IPs, so that happens). Both free, no key; only the city's coordinates go out, cached 30 min). If it's raining, hot or chilly you get a couple of extra chips ("Pav bhaji, it's raining") and Genie gets a one-line hint for open-ended asks like "suggest something". It never overrides diet, allergens or budget, and if open-meteo is down it just skips it. `GET /api/weather` returns what it saw. Set `WEATHER=off` to turn it off.
+The welcome chips change with the time of day (breakfast, lunch, snacks, dinner). The server also pulls the current weather for your city from [open-meteo](https://open-meteo.com), or [wttr.in](https://wttr.in) if open-meteo is out of quota (free hosts share IPs, so that happens). Both free, no key; only the city's coordinates go out, cached 30 min). If it's raining, hot or chilly you get a couple of extra chips ("Pav bhaji, it's raining") and Genie gets a one-line hint for open-ended asks like "suggest something". It never overrides diet, allergens or budget, and if open-meteo is down it just skips it. `GET /api/weather` returns what it saw. Set `WEATHER=off` to turn it off.
 
 ## group orders
 
@@ -181,12 +181,12 @@ Latency is the whole conversation per intent, including the simulated "yes" turn
 
 ## deploy
 
-- **api + mcp**: Docker, `render.yaml` included (Render → New → Blueprint → this repo, then set `LLM_API_KEY`). Any Docker host works, it just needs `PORT`. For Bedrock set `LLM_BASE_URL`/`LLM_MODEL` like in `.env.example` plus `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION` (an IAM user that can only call bedrock is enough).
+- **api + mcp**: AWS EC2 (t2.micro, Amazon Linux 2023, Mumbai). [`deploy/ec2-setup.sh`](deploy/ec2-setup.sh) is the user-data script: it installs Docker, builds the `Dockerfile`, runs the api with the sqlite file on a Docker volume (so it survives restarts and redeploys), and puts Caddy in front for HTTPS. The hostname is `<elastic ip with dashes>.sslip.io`, which needs no domain, and Caddy gets a Let's Encrypt cert for it. A cron job checks `main` every 5 minutes and rebuilds when it moved, so pushing to main deploys.
+  - Bedrock access comes from the instance's IAM role (only `bedrock:InvokeModel*` on gpt-oss-120b), so there are no AWS keys on the box. `LLM_API_KEY` is left empty, which makes the client sign requests with SigV4.
+  - Any other Docker host works too, it just needs `PORT`, plus `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` / `AWS_REGION` for Bedrock, or `LLM_API_KEY` for an OpenAI-compatible provider like Groq. `render.yaml` is still there from when it ran on Render's free plan.
 - **web**: Vercel, root directory `web`, env `NEXT_PUBLIC_API_URL=https://<your api host>`.
 
-Keeping it awake: on Render the server pings its own `/health` every 10 minutes (it uses `RENDER_EXTERNAL_URL`, which Render sets; `KEEP_AWAKE=off` turns it off), and `.github/workflows/keep-awake.yml` pings it every 10 minutes too, as a backup after restarts. One always-on service fits in Render's 750 free hours a month.
-
-Heads up: the free Render instance sleeps after ~15 min idle and its disk isn't persistent, so after it wakes up, accounts you made earlier (including "try a demo account" guests) and their orders are gone. The shared demo login (`demo@twiggy.app` / `twiggy123`) is recreated on every boot, so it always works.
+Why not Render any more: the free plan sleeps after 15 minutes (about a minute to wake, bad for anyone hitting `/mcp` cold) and wipes the disk on every restart. If you do run it there, the server pings its own `/health` every 10 minutes when `RENDER_EXTERNAL_URL` is set (`KEEP_AWAKE=off` turns that off).
 
 ## feature status
 
