@@ -58,3 +58,18 @@ test("weather classify", async () => {
   assert.equal(classify(25, 2, 0), "pleasant");
   assert.equal(classify(25, 3, 1.2), "rain");
 });
+
+test("search eta_minutes never goes over max_eta_minutes", async () => {
+  process.env.DB_FILE ??= ":memory:";
+  const { seedIfEmpty } = await import("../src/seed.js");
+  seedIfEmpty();
+  const { createUser } = await import("../src/auth.js");
+  const { searchRestaurants } = await import("../src/services/catalog.js");
+  for (const city of ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"]) {
+    const u = createUser(`eta-${city}-${Math.random()}@t.dev`, null, { city, diet: "veg", budget: 500 } as any);
+    for (const max of [25, 30, 35, 45]) {
+      const r = searchRestaurants(u, { max_eta_minutes: max, query: "paneer" });
+      for (const x of r.restaurants) assert.ok(x.eta_minutes <= max, `${city} ${x.id} eta ${x.eta_minutes} > ${max}`);
+    }
+  }
+});

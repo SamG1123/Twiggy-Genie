@@ -139,7 +139,8 @@ export function searchRestaurants(user: User, p: SearchParams) {
     });
     if (!matching.length) continue;
 
-    const eta = median(dishes.map((d) => d.prep_minutes)) + view.travel_minutes;
+    // eta of what you'd actually order here, so it agrees with max_eta_minutes (the whole menu's median didn't)
+    const eta = median(matching.map((d) => d.prep_minutes)) + view.travel_minutes;
     matching.sort((a, b) => b.rating - a.rating);
     results.push({
       ...view,
