@@ -77,7 +77,18 @@ router.get("/restaurants", h((req) => {
   return searchRestaurants(req.user!, params);
 }));
 
-router.get("/restaurants/:id/menu", h((req) => getMenu(req.user!, String(req.params.id), req.query.include_unsafe === "true")));
+// same optional filters as the get_menu MCP tool
+const num = (v: unknown) => (v == null || v === "" || Number.isNaN(Number(v)) ? undefined : Number(v));
+router.get(
+  "/restaurants/:id/menu",
+  h((req) =>
+    getMenu(req.user!, String(req.params.id), req.query.include_unsafe === "true", {
+      query: typeof req.query.query === "string" ? req.query.query : undefined,
+      max_spice: num(req.query.max_spice),
+      max_price: num(req.query.max_price),
+    }),
+  ),
+);
 
 router.get("/cart", h((req) => getCart(req.user!)));
 router.post("/cart/items", h((req) => {
