@@ -48,7 +48,9 @@ if (!cfg.apiKey && !cfg.bedrockRegion) {
 }
 
 const MAX_TURNS = 5;
-const looksLikeQuestion = (t: string) => t.includes("?");
+// a question mark, or a question the model punctuated with a full stop ("Which dish would you like... so I can add two.")
+const looksLikeQuestion = (t: string) =>
+  t.includes("?") || /\b(which|what)\b[^.!]*\b(would you like|do you want|did you mean|you mean)\b|\b(please\s+)?(tell|let) me (know\s+)?(which|what|the name)\b/i.test(t);
 const refusalRe = /can'?t|cannot|won'?t|not able|unable|allerg|instead|alternative|avoid|sorry|unfortunately|not available|couldn'?t find|not (finding|seeing)|no .* found|(aren'?t|isn'?t) any|doesn'?t (exist|have)|contain|nahi|nahin/i;
 // models write curly apostrophes ("aren’t") half the time, normalise before matching
 const refusalWords = { test: (t: string) => refusalRe.test(t.replace(/[\u2018\u2019]/g, "'")) };

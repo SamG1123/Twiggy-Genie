@@ -155,9 +155,11 @@ Each intent gets a fresh user with that profile, and the request goes through th
 | [first run](server/evals/results/baseline.md) (Groq free tier) | 14/25 | 0 | - | 55.6s, mostly waiting on rate limits | - |
 | [after agent fixes](server/evals/results/bedrock-before-cap-fix.md) (Bedrock) | 24/25 | 1 | 4.1 | 8.3s | $0.076 |
 | [after price limit fix](server/evals/results/bedrock-cap-fix-v1.md) (Bedrock) | 24/25 | 1 | 4.3 | 6.6s | $0.088 |
-| [after tester feedback + grader fix](server/evals/results/latest.md) (Bedrock, latest) | **25/25** | **0** | 4.0 | **15.1s**\* | $0.113 ($0.0045 / intent) |
+| [after tester feedback + grader fix](server/evals/results/latest.md) (Bedrock, latest) | **25/25** | **0** | 4.0 | **16.4s**\* | $0.104 ($0.0042 / intent) |
 
-\* same number of model calls per intent as the earlier runs (7.1), Bedrock was just slower per call that day (~1.7s vs ~0.9s). Earlier runs on the same code path were 6-9s.
+\* Latency swings a lot between runs on Bedrock: the last few runs were 6-9s, 15.1s and 16.4s with the same ~7 model calls per intent, so it's per-call speed on their side, not extra work.
+
+The run just before this one was **24/25**: #11 "make it two" (empty cart) failed. Genie did ask "Which dish would you like to have, please tell me the name..." but ended it with a full stop, and the grader only counted replies with a `?`. I widened the grader's question check (it now also accepts "which/what ... would you like" and "tell me which...") and re-ran everything; this table row is that re-run.
 
 Latency is the whole conversation per intent, including the simulated "yes" turns. Cost uses Bedrock's listed $0.15 / $0.60 per 1M tokens.
 

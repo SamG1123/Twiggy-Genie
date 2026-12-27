@@ -84,6 +84,36 @@ export function offeredChoices(t: string) {
   return (t.match(/₹\s?\d/g) ?? []).length >= 2 && !/total|subtotal/i.test(t);
 }
 
+// "Sure! I'll replace the current cart... give me a moment" with no tool call behind it
+export function promisesCartChange(t: string) {
+  if (t.includes("?")) return false;
+  return /\b(i'?ll|i will|let me|going to|i'?m going to|i am going to)\s+(now\s+)?(replace|clear|switch|swap|add|remove|update|start)\b|\bgive me a (moment|sec)|\bone moment\b|\bjust a (moment|sec)/i.test(t.replace(/’/g, "'"));
+}
+
+// "add a masala dosa and an idli sambar" -> ["masala dosa", "idli sambar"]
+export function requestedDishes(t: string) {
+  const lead = /^\s*(please\s+)?(also\s+)?(add|get me|get|i want|i'?d like|order|give me)\s+/;
+  if (!lead.test(t.toLowerCase())) return [];
+  const body = t.toLowerCase().replace(lead, "");
+  const parts = body.split(/\s*(?:,|\band\b|&|\bplus\b|\baur\b)\s*/);
+  if (parts.length < 2) return [];
+  return parts
+    .map((p) =>
+      p
+        .replace(/^(also\s+)?(a|an|one|the|some|\d+|two|three|x\d)\s+/, "")
+        .replace(/\s*(please|too|as well)\s*$/, "")
+        .replace(/\b(dish|dishes|item|items|plate|plates|portion|order|food)\b/g, "")
+        .replace(/\s+/g, " ")
+        .trim(),
+    )
+    .filter(
+      (p) =>
+        p.length >= 3 &&
+        !/^(no|not|without|with|less|extra|for|in|from|to|make|something|anything)\b/.test(p) &&
+        !/\b(under|below|less|more|spicy|mild|veg|vegetarian|jain|cheap|fast|quick|minutes?|mins?|rating|delivery|allerg\w*|budget|₹|rs)\b|\d{2,}/.test(p),
+    );
+}
+
 export function isAffirmative(text: string) {
   return YES.test(text) && !NO.test(text);
 }
@@ -207,6 +237,8 @@ export async function runTurn(
   let finished = false;
   let emptyRetried = false;
   let previewNudged = false;
+  let promiseNudged = false;
+  let missingNudged = false;
   let shown = ""; // text the user has seen this turn
   let placed: { order_id: number; total: number; restaurant: { name: string } } | null = null;
   // set when the code held back a clear_cart; then genie can't add dishes nobody asked for in the same turn
@@ -297,6 +329,38 @@ export async function runTurn(
           });
           continue;
         }
+        // said it would change the cart but never called a tool: the user then says yes to something that never happened
+        const cartTouched = used.some((n: string) => CART_TOOLS.has(n));
+        if (!promiseNudged && !cartTouched && promisesCartChange(out.text)) {
+          promiseNudged = true;
+          dropStepText();
+          s.messages.pop();
+          const group = getCart(user).items.some((i: any) => i.added_by);
+          s.messages.push({
+            role: "system",
+            content: group
+              ? "You promised a cart change without calling a tool, and this is a group order: you can't replace, clear or switch it. Answer again without promising that: say only dishes from the group order's restaurant can be added, and suggest real ones (call get_menu)."
+              : "You said you'd change the cart but didn't call a tool. Do it now with the cart tools (or say plainly why you can't), then continue.",
+          });
+          continue;
+        }
+        // asked for two dishes, only one made it in
+        if (!missingNudged && used.includes("add_to_cart")) {
+          const inCart = getCart(user).items.map((i: any) => i.name.toLowerCase());
+          const missing = requestedDishes(text).filter(
+            (want) => !inCart.some((have: string) => want.split(/\s+/).every((w) => have.split(/[^a-z0-9]+/).some((h) => h.startsWith(w.replace(/s$/, ""))))),
+          );
+          if (missing.length) {
+            missingNudged = true;
+            dropStepText();
+            s.messages.pop();
+            s.messages.push({
+              role: "system",
+              content: `The user asked for ${missing.map((m) => `"${m}"`).join(" and ")} too, but it isn't in the cart. Add it (find it with get_menu) or tell the user plainly that it couldn't be added and why, then preview.`,
+            });
+            continue;
+          }
+        }
         finished = true;
         break;
       }
@@ -380,7 +444,8 @@ export async function runTurn(
             result = { ...result, warnings: [...(result.warnings ?? []), w] };
           }
         }
-        emit({ type: "tool_result", id: call.id, name, ok, result });
+        // errors can carry a short line for people; the model still gets the full message
+        emit({ type: "tool_result", id: call.id, name, ok, result: !ok && result?.details?.user_message ? { error: result.error, message: result.details.user_message } : result });
 
         // a friend changed the group cart between the preview and the yes: don't leave it to the model
         // to re-preview (it showed an old total once), make the new preview here and show that card

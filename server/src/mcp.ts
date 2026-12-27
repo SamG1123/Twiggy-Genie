@@ -134,7 +134,13 @@ export function buildMcpServer(user: User) {
         max_spice: z.number().int().min(0).max(5).optional(),
         max_price: z.number().positive().optional(),
       },
-      outputSchema: { restaurant, dishes: z.array(dish), hidden_unsafe_count: z.number() },
+      outputSchema: {
+        restaurant,
+        dishes: z.array(dish),
+        hidden_unsafe_count: z.number(),
+        alternatives: z.array(dish).optional().describe("Set when the filters matched nothing: real dishes from this menu to suggest instead"),
+        note: z.string().optional(),
+      },
       annotations: { readOnlyHint: true },
     },
     async ({ restaurant_id, include_unsafe, query, max_spice, max_price }) =>

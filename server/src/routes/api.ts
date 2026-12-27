@@ -2,6 +2,7 @@ import { Router, type Request, type Response, type NextFunction } from "express"
 import { z } from "zod";
 import { bearer, createSession, createUser, login, revokeToken, requireUser, updateProfile } from "../auth.js";
 import { AppError } from "../errors.js";
+import { db } from "../db.js";
 import { evalTokenInput, loginInput, profileInput, searchQuery, signupInput } from "../schemas.js";
 import { getMenu, searchRestaurants } from "../services/catalog.js";
 import { addToCart, clearCart, getCart, setQuantity } from "../services/cart.js";
@@ -46,7 +47,11 @@ router.post("/auth/logout", h((req) => {
 router.post("/eval/token", h((req) => {
   const p = evalTokenInput.parse(req.body ?? {});
   const email = `eval-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@eval.twiggy.local`;
-  const name = `Guest ${Math.floor(100 + Math.random() * 900)}`;
+  // short, readable, and not already taken (two "Guest 427"s in one group order would be confusing)
+  let name = "";
+  for (let i = 0; i < 20 && (!name || db.prepare("SELECT 1 FROM users WHERE name = ?").get(name)); i++) {
+    name = `Guest ${Math.floor((i < 10 ? 100 : 1000) + Math.random() * (i < 10 ? 900 : 9000))}`;
+  }
   const user = createUser(email, null, { ...p, name, budget: Math.round(p.budget) }, true);
   return { token: createSession(user.id), user_id: user.id };
 }));

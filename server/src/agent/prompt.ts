@@ -20,6 +20,13 @@ function cartLine(cart?: CartSummary) {
   return `${cart.restaurant.name} (${cart.restaurant.id}): ${items}. Total ₹${cart.total}`;
 }
 
+function groupLine(cart?: CartSummary) {
+  const theirs = cart?.items.filter((i) => i.added_by) ?? [];
+  if (!cart?.restaurant || !theirs.length) return "";
+  return `
+- GROUP ORDER IN PROGRESS from ${cart.restaurant.name} (${cart.restaurant.id}). Friends' dishes: ${theirs.map((i) => `${i.name} (${i.added_by})`).join(", ")}. Only dishes from ${cart.restaurant.name} can be added. You can't replace, clear or switch this cart to another restaurant, so never offer or promise that. If the user asks for a dish from somewhere else, say so in one sentence and suggest real dishes from get_menu(${cart.restaurant.id}).`;
+}
+
 export function systemPrompt(user: User, pastOrders: PastOrder[], cart?: CartSummary) {
   const usual = pastOrders
     .filter((o) => o.status !== "CANCELLED")
@@ -36,7 +43,7 @@ User profile (trust this, it comes from their account):
 - allergens: ${user.allergens.length ? user.allergens.join(", ") : "none"}
 - default budget: ₹${user.budget}
 - local time: ${timeOfDay()}
-- cart right now: ${cartLine(cart)}
+- cart right now: ${cartLine(cart)}${groupLine(cart)}
 ${usual ? `Recent orders (you can offer "your usual"):\n${usual}` : "No past orders."}
 
 How to work:

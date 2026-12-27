@@ -14,7 +14,7 @@ const { getMenu, searchRestaurants } = await import("../src/services/catalog.js"
 const { addToCart } = await import("../src/services/cart.js");
 const { startGroup, addGroupItem } = await import("../src/services/groups.js");
 const { systemPrompt } = await import("../src/agent/prompt.js");
-const { offeredChoices } = await import("../src/agent/genie.js");
+const { offeredChoices, promisesCartChange, requestedDishes } = await import("../src/agent/genie.js");
 const { getCart } = await import("../src/services/cart.js");
 const { db } = await import("../src/db.js");
 
@@ -422,6 +422,47 @@ test("a bare yes to a list of options doesn't add one of them", async () => {
   assert.equal(getCart(u).items.length, 1);
   assert.ok(offeredChoices("Which of those dishes would you like to add?"));
   assert.ok(!offeredChoices("Total ₹343 + ₹30 delivery. Shall I place it?"));
+});
+
+test("in a group order the rule is in every turn's context", () => {
+  const { host } = groupSetup();
+  const p = systemPrompt(host, [], getCart(host));
+  assert.match(p, /GROUP ORDER IN PROGRESS/);
+  assert.match(p, /never offer or promise/);
+  assert.doesNotMatch(systemPrompt(newUser(), [], { restaurant: null, items: [], total: 0 }), /GROUP ORDER/);
+});
+
+test("promising a cart change with no tool call gets sent back", async () => {
+  const { host } = groupSetup();
+  const before = getCart(host).total;
+  script = [{ text: "Sure! I'll replace the current cart with paneer butter masala. Give me a moment." }, { text: "Only dishes from Chaat Hub 1 can be added to this group order." }];
+  const t = await turn(host, getSession(host.id), "get me a paneer butter masala");
+  const said = t.events.filter((e) => e.type === "text").map((e) => e.delta).join("");
+  const final = t.events.filter((e) => e.type === "text_reset").at(-1)?.text ?? said;
+  assert.doesNotMatch(final, /replace the current cart/);
+  assert.equal(getCart(host).total, before);
+  assert.ok(promisesCartChange("Got it, I'll add it now."));
+  assert.ok(!promisesCartChange("Shall I add it? I'll add it once you confirm?"));
+});
+
+test("an empty menu search still returns real dishes to suggest", () => {
+  const u = newUser({ diet: "veg" });
+  const m: any = getMenu(u, "R001", false, { query: "paneer butter masala" });
+  assert.equal(m.dishes.length, 0);
+  assert.ok(m.alternatives.length > 0 && m.alternatives.every((d: any) => d.safe_for_user));
+  assert.equal((getMenu(u, "R001") as any).alternatives, undefined);
+});
+
+test("asking for two dishes and getting one gets sent back", async () => {
+  const two = db.prepare("SELECT id, name FROM dishes WHERE restaurant_id = 'R001' ORDER BY price LIMIT 2").all() as { id: string; name: string }[];
+  const u = newUser({ diet: "nonveg" });
+  const msg = `add ${two[0].name} and ${two[1].name}`;
+  assert.equal(requestedDishes(msg).length, 2);
+  script = [{ tool: ["add_to_cart", { dish_id: two[0].id, quantity: 1 }] }, { text: "Added" }, { tool: ["add_to_cart", { dish_id: two[1].id, quantity: 1 }] }, { text: "Added both" }];
+  await turn(u, getSession(u.id), msg);
+  assert.equal(getCart(u).items.length, 2);
+  assert.deepEqual(requestedDishes("something spicy and under 300"), []);
+  assert.deepEqual(requestedDishes("get me a paneer dish and no peanuts"), ["paneer"]);
 });
 
 test("editing the cart after a preview needs a new preview", async () => {

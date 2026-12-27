@@ -93,7 +93,7 @@ export function addToCart(user: User, dishId: string, quantity = 1, replaceCart 
         "group_cart",
         `${d.name} isn't from ${r.name}. This is a group order and friends' dishes are in it (${theirs}), so only dishes from ${r.name} (${other.restaurant_id}) can be added. The cart can't be cleared or switched to another restaurant while friends' dishes are in it: don't offer that. Tell the user this and suggest dishes from ${r.name}'s menu.`,
         409,
-        { restaurant_id: other.restaurant_id, restaurant_name: r.name },
+        { restaurant_id: other.restaurant_id, restaurant_name: r.name, user_message: `Group order: only dishes from ${r.name}` },
       );
     }
     if (other) {
