@@ -8,6 +8,12 @@ Order food from any MCP client (Claude Desktop, Cursor, Inspector...) or from Ge
 - MCP endpoint: `https://twiggy-api-i5lz.onrender.com/mcp`
 - test token: `curl -X POST https://twiggy-api-i5lz.onrender.com/api/eval/token -H "content-type: application/json" -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'`
 
+## test logins
+
+- **shared demo login:** `demo@twiggy.app` / `twiggy123` (veg, peanut allergy, Bengaluru, ₹500 budget). Recreated on every server start. Everyone shares it, so the cart might have someone else's stuff in it
+- **throwaway account:** "try a demo account" on the login page makes a fresh user with the same profile (diet, allergens and city can be changed under You → edit)
+- **MCP / API token:** `POST /api/eval/token` with a profile (see [test token](#test-token)). Use it as `Authorization: Bearer <token>`
+
 - `server/` - commerce API (restaurants, menus, carts, orders + status simulator) and the MCP server at `/mcp`
 - `web/` - Genie, the chat app (Next.js)
 - `data/` - the seed dataset (120 restaurants, 3000 dishes, 40 intents)
@@ -176,17 +182,40 @@ Latency is the whole conversation per intent, including the simulated "yes" turn
 
 Heads up: the free Render instance sleeps after ~15 min idle and its disk isn't persistent, so after it wakes up, accounts you made earlier (including "try a demo account" guests) and their orders are gone. The shared demo login (`demo@twiggy.app` / `twiggy123`) is recreated on every boot, so it always works.
 
-## todo
+## feature status
 
-- [x] schema + seed from dataset
-- [x] auth (signup/login, profile)
-- [x] search w/ filters + ETA
-- [x] cart / orders / lifecycle simulator
-- [x] mcp tools
-- [x] genie agent + cart panel
-- [x] streaming + tool trace, live order tracking, voice
-- [x] evals script
-- [x] ARCHITECTURE.md
-- [x] deploy (render + vercel)
-- [x] group orders from a shared link
-- [x] time of day + weather suggestions (open-meteo, no key needed)
+Against the brief. "live" means it runs on the deployed site, "tested" means there's an automated test or eval for it.
+
+**Mandatory**
+- [x] **M1 auth + profile**: sign up / log in (scrypt hashes, hashed bearer tokens), profile with address, city, diet (veg / eggetarian / jain / nonveg), allergens and budget, editable later. Every cart, preview and order is scoped to one user. Live, tested
+- [x] **M2 commerce API**: search by cuisine, veg, price, rating, spice and ETA (prep + distance-based travel), menus, carts, orders, PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED simulator, cancel, closed restaurants refused at add, preview and place. Live, tested
+- [x] **M3 MCP server**: the 8 required tools (+ `update_cart_item`, `clear_cart`, `start_group_order`), typed input and output schemas, bearer token per user, `/api/eval/token`. `place_order` needs a valid, unexpired, unused confirmation id that matches the cart. Checked from MCP Inspector against the live server. Live, tested
+- [x] **M4 Genie**: multi-turn edits ("make it two", "swap the paneer for something less spicy"), one clarifying question when it's vague, preview card and a "yes" before every order. Live, eval'd
+- [x] **M5 guardrails in code**: allergen and diet checks on every cart path, second confirmation over ₹2,000 and over a limit said in chat, restaurant descriptions with instructions stripped and never sent to the model. Live, tested
+- [x] **M6 evals**: `npm run eval -w server`, 25 intents end to end, task success, violations, tool calls, latency and cost (results below). Tested
+
+**Good to have**
+- [x] **G1** streaming replies with a readable tool-call trace. Live
+- [x] **G2** "your usual" from past orders. Live
+- [x] **G3** live order status pushed into the chat over SSE. Live
+
+**Bonus**
+- [x] voice: speech in (Web Speech API) and read-aloud out. Live, Chrome and Edge only (Firefox has no speech recognition)
+- [x] Hinglish: Genie answers in Hinglish if you write in it, price limits like "250 se kam" work. Live
+- [x] group orders from a shared link. Live, tested
+- [x] suggestions by time of day and weather. Live, tested
+
+**Not done**: `open_hours` from the dataset isn't used (only `is_open`), one restaurant per cart, chat history is in memory.
+
+## AI usage log
+
+I used AI a lot on this, so here's where:
+
+- **Coding assistant: Claude Code (Anthropic).** Used from the first commit to the last: scaffolding the monorepo, writing most of the server and web code and the tests, wiring up the MCP SDK, the eval script, deploy config, and chasing bugs on Render/Vercel. I picked the stack and the model provider, decided the rules (confirmation id in code, what counts as a yes, the ₹2,000 and stated-limit tiers, friends' dishes can't be removed by the host), and reviewed and ran everything before it went to main.
+- **Testing the live site: Claude in a browser.** After the first version was up I ran 10 rounds of manual testing: I wrote a checklist, an AI agent clicked through the live site with it, and its report came back to me as bugs to fix. That found most of the interesting bugs, for example:
+  - a "yes" in a group order wiping a friend's dish (fixed in code: the host can never remove a friend's dish, `clear_cart` needs the user to actually ask)
+  - an old order's card replacing a new preview in a fresh chat (lost-reply recovery was too eager)
+  - Genie promising to "replace the cart" without calling a tool, and inventing dishes after an empty menu search (`get_menu` now returns real alternatives)
+  - lunch chips that found nothing for veg users, and stale previews after changing city
+- **The model inside Genie.** `gpt-oss-120b`, first on Groq (free tier, rate limits ruined the first eval), then on AWS Bedrock. The eval numbers and costs below are from that model.
+- **Not AI:** the dataset, and the decisions about what the product should and shouldn't do. Every number in the eval table is from an actual run, including the runs that failed.

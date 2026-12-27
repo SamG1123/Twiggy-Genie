@@ -10,11 +10,12 @@
   |   mcp.ts  -- MCP server, built per request for the authed user                |
   |     ^                                                                         |
   |     | in-memory MCP transport   agent/genie.ts  -- tool loop + confirm gate   |
-  |     +---------------------------- agent/llm.ts  -- openai-compatible client --+--> Groq / OpenRouter / ...
+  |     +---------------------------- agent/llm.ts  -- openai-compatible client --+--> Bedrock (gpt-oss-120b) / Groq / ...
   |                                                                               |
   |   routes/api.ts  -- REST (auth, profile, search, cart, orders)                |
   |                                                                               |
-  |   services/catalog.ts  cart.ts  orders.ts (+ status simulator)                |
+  |   services/catalog.ts  cart.ts  orders.ts (+ status simulator)  groups.ts     |
+  |   services/weather.ts  -- open-meteo, wttr.in as backup ----------------------+--> weather
   |   rules.ts  -- diet/allergen checks, ETA, injection filter, limits            |
   |   db.ts     -- sqlite (node:sqlite), seeded from data/*.json                  |
   +-------------------------------------------------------------------------------+
@@ -119,6 +120,17 @@ Another thing I designed for after reading how tool-calling models behave: they 
 ## group orders
 
 Friends' dishes go into the host's own `cart_items` with `added_by` set, instead of a separate group cart. That way nothing about checkout changes: `getCart` checks every row against the profile of whoever added it (friend's diet and allergens for their rows, host's for the rest), and `preview_order` / `place_order` already refuse a cart with issues. The cart hash covers every row, so a friend adding something after a preview invalidates the confirmation id, same as the host editing the cart. Delivery city is the host's, so a friend in another city can't pull in their local restaurant.
+
+## trade-offs
+
+- **Rules in code, not in the prompt.** Anything that would hurt if the model got it wrong (allergens, diet, confirmation, big orders, a friend's dish) is checked in `rules.ts`, the services or the gate in `genie.ts`. The prompt only steers style and when to ask. Cost: more code, and some checks in `genie.ts` read the user's words with regexes ("clear my items", "yes", "under 150"). Those can miss phrasings, so they're written to fail closed: if a yes isn't recognised, Genie asks again instead of ordering.
+- **One MCP server for everyone.** Genie talks to the same MCP tools as Claude Desktop does (in-memory transport instead of HTTP). That's a bit slower than calling services directly, but it means Genie can't do anything an outside client can't, and every guardrail gets exercised by our own UI.
+- **Stateless MCP.** A new MCP server per request, auth from the bearer token. No session state on the server to lose or leak between users. Cost: rebuilding the tool list each request (cheap).
+- **SQLite (`node:sqlite`).** Zero setup and no native modules, but a single instance and, on Render's free plan, a disk that gets wiped on restart. Fine for a demo; the schema is plain SQL.
+- **Any OpenAI-compatible model** instead of a vendor SDK. Swapping Groq for Bedrock was an env change (plus SigV4 signing). Cost: no provider-specific features like prompt caching.
+- **Friends' dishes live in the host's cart** (`added_by`) instead of a separate group cart, so checkout, cart hashing and the confirmation id work unchanged. Cost: one restaurant and one delivery city per group.
+- **Simulated time.** The lifecycle runs on a scaled clock with a 20s hold in PLACED, so a demo shows every status in a couple of minutes and you can still hit cancel by hand.
+- **Free hosting** (Render + Vercel). Costs nothing, but the API sleeps after 15 min and takes ~1 min to wake, and Render's shared IPs can use up open-meteo's free quota (hence the wttr.in fallback).
 
 ## known limits
 
