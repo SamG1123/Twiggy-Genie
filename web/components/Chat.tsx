@@ -49,11 +49,11 @@ export default function Chat({ token, me, onProfile, onLogout }: Props) {
     api<{ weather: typeof weather; chips: string[] }>("/api/weather", token)
       .then((r) => { setWeather(r.weather); setWeatherChips(r.chips); })
       .catch(() => {});
-  }, [token]);
+  }, [token, me.city]);
 
   useEffect(() => {
     api<Cart>("/api/cart", token).then(setCart).catch(() => {});
-  }, [token]);
+  }, [token, me.city]);
 
   // live order status pushed from the server
   useEffect(() => {

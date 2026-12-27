@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { api, type Profile } from "@/lib/api";
 
-const CITIES = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"];
+export const CITIES = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"];
 export const ALLERGENS = ["peanut", "tree_nut", "dairy", "gluten", "soy", "egg", "shellfish"];
 export const DIETS = [
   { value: "veg", label: "Vegetarian" },

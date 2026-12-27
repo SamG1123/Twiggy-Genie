@@ -69,7 +69,13 @@ router.get("/weather", (req, res, next) => {
     .then((weather) => res.json({ weather, chips: weather ? WEATHER_CHIPS[weather.kind] : [], ...(weather ? {} : { reason: lastWeatherError ?? "off" }) }))
     .catch(next);
 });
-router.patch("/me", h((req) => updateProfile(req.user!, profileInput.parse(req.body))));
+router.patch("/me", h((req) => {
+  const before = req.user!;
+  const after = updateProfile(before, profileInput.parse(req.body));
+  // moved city: the old cart's restaurant can't deliver here any more, so drop your own dishes from it
+  if (after.city !== before.city) clearCart(after);
+  return after;
+}));
 
 router.get("/restaurants", h((req) => {
   const q = req.query;

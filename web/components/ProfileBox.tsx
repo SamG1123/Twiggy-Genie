@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { api, rupees, type Profile } from "@/lib/api";
-import { ALLERGENS, DIETS } from "./AuthForm";
+import { ALLERGENS, CITIES, DIETS } from "./AuthForm";
 
 export default function ProfileBox({ token, me, onProfile }: { token: string; me: Profile; onProfile: (p: Profile) => void }) {
   const [editing, setEditing] = useState(false);
@@ -12,7 +12,7 @@ export default function ProfileBox({ token, me, onProfile }: { token: string; me
     try {
       const p = await api<Profile>("/api/me", token, {
         method: "PATCH",
-        body: JSON.stringify({ diet: draft.diet, allergens: draft.allergens, budget: draft.budget, address: draft.address ?? undefined }),
+        body: JSON.stringify({ diet: draft.diet, allergens: draft.allergens, budget: draft.budget, address: draft.address ?? undefined, ...(draft.city !== me.city ? { city: draft.city } : {}) }),
       });
       onProfile(p);
       setEditing(false);
@@ -63,6 +63,13 @@ export default function ProfileBox({ token, me, onProfile }: { token: string; me
         Budget (₹)
         <input type="number" value={draft.budget} onChange={(e) => setDraft({ ...draft, budget: Number(e.target.value) })} />
       </label>
+      <label>
+        City
+        <select value={draft.city} onChange={(e) => setDraft({ ...draft, city: e.target.value })}>
+          {CITIES.map((c) => <option key={c}>{c}</option>)}
+        </select>
+      </label>
+      {draft.city !== me.city && <div className="muted small">Changing city empties your cart.</div>}
       <label>
         Address
         <input value={draft.address ?? ""} onChange={(e) => setDraft({ ...draft, address: e.target.value })} />

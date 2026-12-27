@@ -95,7 +95,7 @@ export function createUser(email: string, password: string | null, input: Profil
         email.toLowerCase(),
         password ? hashPassword(password) : null,
         input.name ?? null,
-        input.address ?? null,
+        input.address?.trim() || null,
         loc.city, loc.lat, loc.lng,
         input.diet ?? "nonveg",
         JSON.stringify(normalizeAllergens(input.allergens)),
@@ -121,7 +121,7 @@ export function updateProfile(user: User, input: ProfileInput): User {
   const loc = input.city || input.lat != null ? resolveLocation(input, user.city) : user;
   db.prepare(`UPDATE users SET name = ?, address = ?, city = ?, lat = ?, lng = ?, diet = ?, allergens = ?, budget = ? WHERE id = ?`).run(
     input.name ?? user.name,
-    input.address ?? user.address,
+    input.address === undefined ? user.address : input.address.trim() || null,
     loc.city, loc.lat, loc.lng,
     input.diet ?? user.diet,
     JSON.stringify(input.allergens ? normalizeAllergens(input.allergens) : user.allergens),
